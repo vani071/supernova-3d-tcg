@@ -1,0 +1,9 @@
+node_modules/
+.android/
+.gradle/
+.gemini/
+.bash_history
+.bash_logout
+.bashrc
+.profile
+*.log

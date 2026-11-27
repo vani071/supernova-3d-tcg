@@ -1,0 +1,3906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supernova — 3D Celestial Tactical Card Game</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #070a14;
+      --content: #0b1021;
+      --card: #111827;
+      --sidebar: #0f172a;
+      --card-border: #1e293b;
+      --border: #334155;
+      --foreground: #f8fafc;
+      --muted-foreground: #94a3b8;
+      --placeholder: #64748b;
+      --primary: #f59e0b;
+      --primary-foreground: #070a14;
+      --secondary: #1e293b;
+      --secondary-foreground: #f8fafc;
+      --accent: #38bdf8;
+      --link: #38bdf8;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 0.75; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+    .pulse-badge { animation: pulseGlow 2.4s infinite ease-in-out; }
+    .hand-card {
+      transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .hand-card:hover {
+      transform: translateY(-10px) scale(1.03);
+      z-index: 30;
+    }
+    .hand-card.selected {
+      transform: translateY(-14px) scale(1.05);
+      z-index: 40;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 w-full h-screen flex flex-col overflow-hidden">
+
+  <!-- TOP TELEMETRY & CELESTIAL CYCLE BAR -->
+  <header class="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[var(--card)] border-b border-[var(--border)] text-xs shrink-0">
+    <!-- Opponent Telemetry (Left) -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--card-border)] flex items-center gap-2">
+        <span class="font-semibold tracking-wider uppercase text-[var(--muted-foreground)]">AI Rival</span>
+        <span id="opp-lp" class="font-mono font-bold text-sm tabular-nums text-[var(--error)]">7000 LP</span>
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5 text-[var(--muted-foreground)] font-mono">
+        <span title="Opponent Main Deck">Deck: <strong id="opp-deck-count" class="text-[var(--foreground)]">35</strong></span>
+        <span>·</span>
+        <span title="Opponent Hand">Hand: <strong id="opp-hand-count" class="text-[var(--foreground)]">5</strong></span>
+        <span>·</span>
+        <button id="btn-opp-uw" class="underline hover:text-[var(--foreground)] cursor-pointer" title="Inspect Opponent Underworld Zone">
+          UW: <strong id="opp-uw-count">0</strong>
+        </button>
+      </div>
+    </div>
+
+    <!-- Center Celestial Cycle & Turn Phase Tracker -->
+    <div class="flex items-center gap-2 mx-auto">
+      <div id="cycle-pill" class="px-3 py-1 rounded-full border border-[var(--border)] bg-[var(--background)] flex items-center gap-2 font-semibold tracking-wide">
+        <span id="cycle-icon" class="text-sm">☀️</span>
+        <span id="cycle-label">DAY PHASE</span>
+        <span class="text-[var(--muted-foreground)] font-mono" id="turn-counter">T1</span>
+      </div>
+
+      <div class="hidden md:flex items-center gap-1 bg-[var(--background)] px-2 py-1 rounded border border-[var(--card-border)] font-mono">
+        <span id="phase-mp1" class="px-1.5 py-0.5 rounded">MAIN 1</span>
+        <span class="text-[var(--muted-foreground)]">→</span>
+        <span id="phase-bp" class="px-1.5 py-0.5 rounded">BATTLE</span>
+        <span class="text-[var(--muted-foreground)]">→</span>
+        <span id="phase-mp2" class="px-1.5 py-0.5 rounded">MAIN 2</span>
+      </div>
+
+      <!-- Per-Type Summon Quota (1 Attack, 1 Defense, 1 Support per turn) -->
+      <div class="flex items-center gap-1 bg-[var(--background)] px-2 py-1 rounded border border-[var(--card-border)] font-mono" title="Once-Per-Type-Per-Turn Summon Limit">
+        <span class="text-[var(--muted-foreground)] hidden lg:inline">Summons:</span>
+        <span id="quota-atk" class="px-1.5 py-0.5 rounded font-semibold">ATK 1/1</span>
+        <span id="quota-def" class="px-1.5 py-0.5 rounded font-semibold">DEF 1/1</span>
+        <span id="quota-sup" class="px-1.5 py-0.5 rounded font-semibold">SUP 1/1</span>
+      </div>
+    </div>
+
+    <!-- Player Telemetry & Utility Buttons (Right) -->
+    <div class="flex items-center gap-2">
+      <div class="hidden sm:flex items-center gap-1.5 text-[var(--muted-foreground)] font-mono">
+        <span title="Your Main Deck (0 = Deck-Out Loss)">Deck: <strong id="plr-deck-count" class="text-[var(--foreground)]">35</strong></span>
+        <span>·</span>
+        <button id="btn-plr-uw" class="underline hover:text-[var(--foreground)] cursor-pointer" title="Inspect Your Underworld Zone">
+          UW: <strong id="plr-uw-count">0</strong>
+        </button>
+      </div>
+      <div class="px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--card-border)] flex items-center gap-2">
+        <span class="font-semibold tracking-wider uppercase text-[var(--muted-foreground)]">You</span>
+        <span id="plr-lp" class="font-mono font-bold text-sm tabular-nums text-[var(--success)]">7000 LP</span>
+      </div>
+      <button id="btn-cam-toggle" class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer font-mono" title="Switch 3D Camera Perspective">
+        🎥 3D View
+      </button>
+      <button id="btn-catalog" class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer" title="View All 35 GDD Cards & Rules">
+        📖 Codex
+      </button>
+      <button id="btn-new-game" class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer" title="Start New Match / Coin Flip">
+        ↺ Match
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN 3D VIEWPORT & SIDE INSPECTOR -->
+  <div class="relative flex-1 min-h-0 w-full flex overflow-hidden">
+    <!-- 3D Three.js WebGL Canvas Container -->
+    <div id="canvas-container" class="relative flex-1 h-full min-w-0 overflow-hidden">
+      <canvas id="three-canvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+
+      <!-- Floating 3D Zone Labels & Quick Partner / Phase Controls Overlay -->
+      <div class="pointer-events-none absolute inset-x-0 top-2 px-3 flex items-start justify-between gap-2">
+        <!-- Opponent Partner Card Mini Badge -->
+        <div class="pointer-events-auto bg-[var(--card)]/90 backdrop-blur border border-[var(--border)] rounded p-2 max-w-[230px] shadow-sm text-xs">
+          <div class="flex items-center justify-between gap-1 text-[var(--muted-foreground)] font-mono">
+            <span>RIVAL PARTNER (LV3)</span>
+            <span id="opp-partner-status" class="px-1.5 py-0.2 rounded bg-[var(--background)] text-[var(--foreground)]">Partner Zone</span>
+          </div>
+          <div id="opp-partner-name" class="font-bold truncate mt-0.5">Aethelgard, Eternal Bastion</div>
+          <div id="opp-partner-stats" class="font-mono text-[var(--muted-foreground)]">DEF · 1500 ATK / 3900 DEF</div>
+          <button id="btn-inspect-opp-partner" class="mt-1 text-[var(--link)] underline cursor-pointer">Inspect Partner</button>
+        </div>
+
+        <!-- Dynamic Banner / Action Prompt -->
+        <div id="turn-banner" class="pointer-events-auto bg-[var(--card)]/95 backdrop-blur border border-[var(--border)] rounded-lg px-3.5 py-2 shadow-md text-center max-w-md">
+          <div id="banner-title" class="font-bold text-xs uppercase tracking-wider">Main Phase 1 — Deploy & Strategize</div>
+          <div id="banner-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5">Select a card in hand to summon, or click a 3D field unit to act.</div>
+        </div>
+
+        <!-- Turn Phase Action Controls -->
+        <div class="pointer-events-auto flex flex-col items-end gap-1.5">
+          <div class="flex items-center gap-1.5">
+            <button id="btn-next-phase" class="px-3 py-1.5 rounded font-semibold text-xs bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shadow">
+              Enter Battle Phase →
+            </button>
+            <button id="btn-end-turn" class="px-3 py-1.5 rounded font-semibold text-xs bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer shadow">
+              End Turn ⏭
+            </button>
+          </div>
+          <!-- Player Partner Card Quick Summon / Status -->
+          <div class="bg-[var(--card)]/90 backdrop-blur border border-[var(--border)] rounded p-2 max-w-[240px] shadow-sm text-xs text-right">
+            <div class="flex items-center justify-between gap-2 text-[var(--muted-foreground)] font-mono">
+              <span id="plr-partner-status" class="px-1.5 py-0.2 rounded bg-[var(--background)] text-[var(--foreground)]">Partner Zone</span>
+              <span>YOUR PARTNER (LV3)</span>
+            </div>
+            <div id="plr-partner-name" class="font-bold truncate mt-0.5">Apocalypse Nova Dragon</div>
+            <div id="plr-partner-stats" class="font-mono text-[var(--muted-foreground)]">ATK · 3600 ATK / 1600 DEF</div>
+            <div class="mt-1 flex items-center justify-end gap-2">
+              <button id="btn-inspect-plr-partner" class="text-[var(--link)] underline cursor-pointer">Inspect</button>
+              <button id="btn-summon-partner" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold disabled:opacity-40 cursor-pointer">
+                Summon (3×LV2)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contextual Selected Card Action Bar (Floating above Hand Dock) -->
+      <div id="action-bar" class="hidden absolute inset-x-0 bottom-2 mx-auto max-w-2xl px-3 z-20">
+        <div class="bg-[var(--card)]/95 backdrop-blur border border-[var(--border)] rounded-lg p-2.5 shadow-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <div id="action-card-title" class="font-bold truncate">Selected Card</div>
+            <div id="action-card-hint" class="text-[var(--muted-foreground)] truncate">Choose an action</div>
+          </div>
+          <div id="action-buttons" class="flex flex-wrap items-center gap-1.5"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT SIDEBAR: CARD INSPECTOR & BATTLE LOG -->
+    <aside class="w-72 lg:w-80 bg-[var(--card)] border-l border-[var(--border)] flex flex-col shrink-0 hidden sm:flex">
+      <!-- Selected Card Dual-State Inspector -->
+      <div class="p-3 border-b border-[var(--border)] flex-1 overflow-y-auto space-y-2.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-mono uppercase tracking-wider text-[var(--muted-foreground)]" id="insp-id">SN-10 · LEVEL 3</span>
+          <span id="insp-type-badge" class="px-2 py-0.5 rounded font-semibold bg-[var(--background)] border border-[var(--card-border)]">ATTACK</span>
+        </div>
+        <h2 id="insp-name" class="text-sm font-bold leading-snug">Apocalypse Nova Dragon</h2>
+        <div class="flex items-center gap-3 font-mono text-xs bg-[var(--background)] px-2.5 py-1.5 rounded border border-[var(--card-border)]">
+          <span>ATK: <strong id="insp-atk">3600</strong></span>
+          <span>·</span>
+          <span>DEF: <strong id="insp-def">1600</strong></span>
+          <span>·</span>
+          <span id="insp-sac-req" class="text-[var(--muted-foreground)]">Req: 3×LV2</span>
+        </div>
+        <div id="insp-field-meta" class="hidden text-xs font-mono px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--card-border)]"></div>
+
+        <!-- Dual Effect Box -->
+        <div class="space-y-2 pt-1">
+          <div id="insp-hand-box" class="hidden p-2 rounded border border-[var(--card-border)] bg-[var(--background)]">
+            <div class="font-bold flex items-center justify-between">
+              <span>⚡ HAND TRIGGER EFFECT</span>
+              <span class="font-mono text-[var(--muted-foreground)]">No Limit</span>
+            </div>
+            <p id="insp-hand-text" class="mt-1 text-[var(--muted-foreground)] leading-relaxed"></p>
+          </div>
+
+          <div id="insp-day-box" class="p-2 rounded border border-[var(--card-border)] bg-[var(--background)]">
+            <div class="font-bold flex items-center justify-between">
+              <span>☀️ DAY EFFECT</span>
+              <span id="insp-day-state" class="font-mono">ACTIVE</span>
+            </div>
+            <p id="insp-day-text" class="mt-1 text-[var(--muted-foreground)] leading-relaxed">
+              When summoned, destroy all opponent cards with DEF lower than 2,000. Once per turn, revive 1 Level 1 or Level 2 Attack-type card from your Underworld Zone.
+            </p>
+          </div>
+
+          <div id="insp-night-box" class="p-2 rounded border border-[var(--card-border)] bg-[var(--background)]">
+            <div class="font-bold flex items-center justify-between">
+              <span>🌙 NIGHT EFFECT</span>
+              <span id="insp-night-state" class="font-mono text-[var(--muted-foreground)]">INACTIVE</span>
+            </div>
+            <p id="insp-night-text" class="mt-1 text-[var(--muted-foreground)] leading-relaxed">
+              Once per turn, force the global field state to become Day until the End Phase. If this card deals battle damage while Night is active, banish top 3 cards of opponent's deck.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Tactical Battle Log -->
+      <div class="h-44 border-t border-[var(--border)] flex flex-col bg-[var(--background)]">
+        <div class="px-3 py-1.5 border-b border-[var(--card-border)] flex items-center justify-between text-xs font-semibold">
+          <span>Celestial Combat Log</span>
+          <span id="log-count" class="font-mono text-[var(--muted-foreground)]">Ready</span>
+        </div>
+        <div id="battle-log" class="flex-1 overflow-y-auto p-2.5 space-y-1.5 text-xs font-mono"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- BOTTOM PLAYER HAND DOCK -->
+  <footer class="relative z-20 h-36 bg-[var(--card)] border-t border-[var(--border)] px-3 py-2 flex flex-col shrink-0">
+    <div class="flex items-center justify-between text-xs mb-1.5">
+      <div class="flex items-center gap-2">
+        <span class="font-bold uppercase tracking-wider">Your Hand (<span id="plr-hand-count">5</span>)</span>
+        <span class="text-[var(--muted-foreground)] hidden md:inline">Click a card to inspect or deploy · Field Limit: <strong id="plr-field-count">0/5</strong> unified slots</span>
+      </div>
+      <div id="sacrifice-helper" class="font-mono text-[var(--muted-foreground)]">
+        Eligible Sacrifices Ready: <span id="ready-sac-summary">LV0: 0 · LV1: 0 · LV2: 0</span>
+      </div>
+    </div>
+    <div id="hand-container" class="flex-1 flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1 px-1"></div>
+  </footer>
+
+  <!-- PRE-GAME SETUP, PARTNER REVEAL & COIN FLIP MODAL -->
+  <div id="modal-setup" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-2xl w-full p-5 shadow-2xl space-y-4 text-xs max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-3">
+        <div>
+          <h1 class="text-base font-bold tracking-wide">SUPERNOVA — PRE-GAME PARTNER REVEAL & COIN FLIP</h1>
+          <p class="text-[var(--muted-foreground)] mt-0.5">7,000 LP · 40-Card Main Deck · Dual Day/Night Cycle · Unified 5-Slot 3D Board</p>
+        </div>
+        <span class="px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--card-border)] font-mono">GDD v1.0</span>
+      </div>
+
+      <!-- Step 1: Choose Starter Deck & Partner Card -->
+      <div class="space-y-2">
+        <div class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">1. Select Your Starter Deck & Revealed Level 3 Partner Card</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button id="select-deck-a" class="text-left p-3 rounded-lg border-2 border-[var(--primary)] bg-[var(--background)] cursor-pointer space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sm">Starter Deck A: Solar Recursion</span>
+              <span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] font-mono">40 Cards</span>
+            </div>
+            <p class="text-[var(--muted-foreground)]">Aggro & Underworld revival. Climbs Level 0–2 Attackers during Day phases and recycles sacrificed units.</p>
+            <div class="pt-1 border-t border-[var(--card-border)] font-mono">
+              Partner: <strong>SN-10 Apocalypse Nova Dragon</strong> (LV3 ATK · 3600/1600)
+            </div>
+          </button>
+
+          <button id="select-deck-b" class="text-left p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] cursor-pointer space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sm">Starter Deck B: Lunar Eclipse Control</span>
+              <span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] font-mono">40 Cards</span>
+            </div>
+            <p class="text-[var(--muted-foreground)]">High-DEF Horizontal walls, counter-damage reflection, and Deck-Out mill strategy.</p>
+            <div class="pt-1 border-t border-[var(--card-border)] font-mono">
+              Partner: <strong>SN-20 Aethelgard, Eternal Bastion</strong> (LV3 DEF · 1500/3900)
+            </div>
+          </button>
+        </div>
+
+        <!-- Optional Custom Partner Override -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <label class="text-[var(--muted-foreground)]">Choose Your Revealed Partner Card (Level 3):</label>
+          <select id="partner-select" class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1 font-mono text-xs">
+            <option value="SN-10">SN-10 | Apocalypse Nova Dragon (LV3 Attack · 3600/1600)</option>
+            <option value="SN-20">SN-20 | Aethelgard, Eternal Bastion (LV3 Defense · 1500/3900)</option>
+            <option value="SN-30">SN-30 | Chronovore, Architect of Eclipse (LV3 Support · 2400/2700)</option>
+            <option value="SN-P5">SN-P5 | Supernova Archon (LV3 Attack · 3500/2000)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Step 2: Pre-Game Partner Reveal & Coin Flip -->
+      <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--card-border)] space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-bold uppercase tracking-wider text-[var(--muted-foreground)]">2. Open Partner Reveal & Celestial Coin Toss</div>
+            <div id="coin-status-text" class="mt-0.5">Both players reveal their Partner Card before Turn 1. Flip the coin to decide initial cycle & turn order!</div>
+          </div>
+          <button id="btn-flip-coin" class="px-3.5 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">
+            🪙 Flip Celestial Coin
+          </button>
+        </div>
+
+        <!-- Coin Flip Winner Choices -->
+        <div id="coin-winner-choices" class="hidden pt-2 border-t border-[var(--card-border)] space-y-2.5">
+          <div class="font-semibold text-[var(--success)]" id="coin-result-banner">You won the coin toss! Choose starting Celestial State and Turn Order:</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <div class="text-[var(--muted-foreground)] font-mono">Turn 1 Celestial State:</div>
+              <div class="flex gap-2">
+                <button id="choose-day" class="flex-1 py-1.5 px-2 rounded border-2 border-[var(--primary)] bg-[var(--card)] font-bold cursor-pointer">☀️ Start in DAY</button>
+                <button id="choose-night" class="flex-1 py-1.5 px-2 rounded border border-[var(--border)] bg-[var(--card)] font-bold cursor-pointer">🌙 Start in NIGHT</button>
+              </div>
+            </div>
+            <div class="space-y-1">
+              <div class="text-[var(--muted-foreground)] font-mono">Turn Order:</div>
+              <div class="flex gap-2">
+                <button id="choose-first" class="flex-1 py-1.5 px-2 rounded border-2 border-[var(--primary)] bg-[var(--card)] font-bold cursor-pointer">1st (Go First)</button>
+                <button id="choose-second" class="flex-1 py-1.5 px-2 rounded border border-[var(--border)] bg-[var(--card)] font-bold cursor-pointer">2nd (Go Second)</button>
+              </div>
+            </div>
+          </div>
+          <button id="btn-launch-match" class="w-full py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-sm cursor-pointer shadow">
+            🚀 Begin Supernova Match
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CODEX / UNDERWORLD / TARGET PICKER MODAL -->
+  <div id="modal-overlay" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl text-xs">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
+        <h3 id="modal-title" class="font-bold text-sm">Card Codex</h3>
+        <button id="btn-close-modal" class="px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--border)] cursor-pointer">✕ Close</button>
+      </div>
+      <div id="modal-body" class="p-4 overflow-y-auto space-y-3"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SELF-CONTAINED THREE.JS-COMPATIBLE WEBGL 3D ENGINE (CSP-SAFE)
+    // =========================================================================
+    function createThreeWebGLEngine() {
+      class Vector2 {
+        constructor(x = 0, y = 0) { this.x = x; this.y = y; }
+        set(x, y) { this.x = x; this.y = y; return this; }
+      }
+      class Vector3 {
+        constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+        set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+        copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+        clone() { return new Vector3(this.x, this.y, this.z); }
+        add(v) { this.x += v.x; this.y += v.y; this.z += v.z; return this; }
+        sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; }
+        multiplyScalar(s) { this.x *= s; this.y *= s; this.z *= s; return this; }
+        lerp(v, a) {
+          this.x += (v.x - this.x) * a;
+          this.y += (v.y - this.y) * a;
+          this.z += (v.z - this.z) * a;
+          return this;
+        }
+        length() { return Math.hypot(this.x, this.y, this.z); }
+        normalize() {
+          const l = this.length() || 1;
+          return this.multiplyScalar(1 / l);
+        }
+        dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
+        cross(v) {
+          return new Vector3(
+            this.y * v.z - this.z * v.y,
+            this.z * v.x - this.x * v.z,
+            this.x * v.y - this.y * v.x
+          );
+        }
+        applyMatrix4(m) {
+          const x = this.x, y = this.y, z = this.z, e = m.elements;
+          const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15] || 1);
+          this.x = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+          this.y = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+          this.z = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+          return this;
+        }
+      }
+      class Color {
+        constructor(c = 0xffffff) { this.r = 1; this.g = 1; this.b = 1; this.set(c); }
+        set(c) {
+          if (typeof c === 'number') {
+            this.r = ((c >> 16) & 255) / 255;
+            this.g = ((c >> 8) & 255) / 255;
+            this.b = (c & 255) / 255;
+          } else if (typeof c === 'string') {
+            const hex = c.replace('#', '');
+            if (hex.length === 6) {
+              const n = parseInt(hex, 16);
+              this.set(n);
+            }
+          } else if (c && typeof c.r === 'number') {
+            this.r = c.r; this.g = c.g; this.b = c.b;
+          }
+          return this;
+        }
+        setHex(n) { return this.set(n); }
+        lerp(c, a) {
+          this.r += (c.r - this.r) * a;
+          this.g += (c.g - this.g) * a;
+          this.b += (c.b - this.b) * a;
+          return this;
+        }
+        clone() { const c = new Color(); c.r = this.r; c.g = this.g; c.b = this.b; return c; }
+      }
+      class Matrix4 {
+        constructor() {
+          this.elements = new Float32Array([
+            1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
+          ]);
+        }
+        identity() {
+          this.elements.set([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+          return this;
+        }
+        copy(m) { this.elements.set(m.elements); return this; }
+        multiplyMatrices(a, b) {
+          const ae = a.elements, be = b.elements, te = this.elements;
+          const a11 = ae[0], a12 = ae[4], a13 = ae[8], a14 = ae[12];
+          const a21 = ae[1], a22 = ae[5], a23 = ae[9], a24 = ae[13];
+          const a31 = ae[2], a32 = ae[6], a33 = ae[10], a34 = ae[14];
+          const a41 = ae[3], a42 = ae[7], a43 = ae[11], a44 = ae[15];
+          const b11 = be[0], b12 = be[4], b13 = be[8], b14 = be[12];
+          const b21 = be[1], b22 = be[5], b23 = be[9], b24 = be[13];
+          const b31 = be[2], b32 = be[6], b33 = be[10], b34 = be[14];
+          const b41 = be[3], b42 = be[7], b43 = be[11], b44 = be[15];
+          te[0] = a11*b11 + a12*b21 + a13*b31 + a14*b41;
+          te[4] = a11*b12 + a12*b22 + a13*b32 + a14*b42;
+          te[8] = a11*b13 + a12*b23 + a13*b33 + a14*b43;
+          te[12]= a11*b14 + a12*b24 + a13*b34 + a14*b44;
+          te[1] = a21*b11 + a22*b21 + a23*b31 + a24*b41;
+          te[5] = a21*b12 + a22*b22 + a23*b32 + a24*b42;
+          te[9] = a21*b13 + a22*b23 + a23*b33 + a24*b43;
+          te[13]= a21*b14 + a22*b24 + a23*b34 + a24*b44;
+          te[2] = a31*b11 + a32*b21 + a33*b31 + a34*b41;
+          te[6] = a31*b12 + a32*b22 + a33*b32 + a34*b42;
+          te[10]= a31*b13 + a32*b23 + a33*b33 + a34*b43;
+          te[14]= a31*b14 + a32*b24 + a33*b34 + a34*b44;
+          te[3] = a41*b11 + a42*b21 + a43*b31 + a44*b41;
+          te[7] = a41*b12 + a42*b22 + a43*b32 + a44*b42;
+          te[11]= a41*b13 + a42*b23 + a43*b33 + a44*b43;
+          te[15]= a41*b14 + a42*b24 + a43*b34 + a44*b44;
+          return this;
+        }
+        makePerspective(fov, aspect, near, far) {
+          const f = 1.0 / Math.tan((fov * Math.PI / 180) / 2);
+          const nf = 1 / (near - far);
+          const e = this.elements;
+          e.fill(0);
+          e[0] = f / aspect;
+          e[5] = f;
+          e[10] = (far + near) * nf;
+          e[11] = -1;
+          e[14] = (2 * far * near) * nf;
+          return this;
+        }
+        makeLookAt(eye, target, up) {
+          const z = eye.clone().sub(target).normalize();
+          const x = up.clone().cross(z).normalize();
+          const y = z.clone().cross(x).normalize();
+          const e = this.elements;
+          e[0] = x.x; e[4] = x.y; e[8] = x.z; e[12] = -x.dot(eye);
+          e[1] = y.x; e[5] = y.y; e[9] = y.z; e[13] = -y.dot(eye);
+          e[2] = z.x; e[6] = z.y; e[10] = z.z; e[14] = -z.dot(eye);
+          e[3] = 0;   e[7] = 0;   e[11] = 0;   e[15] = 1;
+          return this;
+        }
+        composeTRS(pos, rot, scale) {
+          const cx = Math.cos(rot.x), sx = Math.sin(rot.x);
+          const cy = Math.cos(rot.y), sy = Math.sin(rot.y);
+          const cz = Math.cos(rot.z), sz = Math.sin(rot.z);
+          // ZYX intrinsic / XYZ euler
+          const m00 = cy * cz;
+          const m01 = sx * sy * cz - cx * sz;
+          const m02 = cx * sy * cz + sx * sz;
+          const m10 = cy * sz;
+          const m11 = sx * sy * sz + cx * cz;
+          const m12 = cx * sy * sz - sx * cz;
+          const m20 = -sy;
+          const m21 = sx * cy;
+          const m22 = cx * cy;
+          const e = this.elements;
+          e[0] = m00 * scale.x; e[4] = m01 * scale.y; e[8] = m02 * scale.z; e[12] = pos.x;
+          e[1] = m10 * scale.x; e[5] = m11 * scale.y; e[9] = m12 * scale.z; e[13] = pos.y;
+          e[2] = m20 * scale.x; e[6] = m21 * scale.y; e[10]= m22 * scale.z; e[14] = pos.z;
+          e[3] = 0; e[7] = 0; e[11] = 0; e[15] = 1;
+          return this;
+        }
+      }
+
+      class Object3D {
+        constructor() {
+          this.position = new Vector3(0, 0, 0);
+          this.rotation = new Vector3(0, 0, 0);
+          this.scale = new Vector3(1, 1, 1);
+          this.children = [];
+          this.parent = null;
+          this.visible = true;
+          this.userData = {};
+          this.matrix = new Matrix4();
+          this.matrixWorld = new Matrix4();
+        }
+        add(child) {
+          if (!child) return this;
+          if (child.parent) child.parent.remove(child);
+          child.parent = this;
+          this.children.push(child);
+          return this;
+        }
+        remove(child) {
+          const i = this.children.indexOf(child);
+          if (i !== -1) {
+            child.parent = null;
+            this.children.splice(i, 1);
+          }
+          return this;
+        }
+        traverse(cb) {
+          cb(this);
+          for (const c of this.children) c.traverse(cb);
+        }
+        updateMatrixWorld() {
+          this.matrix.composeTRS(this.position, this.rotation, this.scale);
+          if (this.parent) {
+            this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+          } else {
+            this.matrixWorld.copy(this.matrix);
+          }
+          for (const c of this.children) c.updateMatrixWorld();
+        }
+      }
+
+      class Group extends Object3D {}
+      class Scene extends Object3D {
+        constructor() { super(); this.background = new Color(0x070a14); }
+      }
+      class PerspectiveCamera extends Object3D {
+        constructor(fov = 45, aspect = 1, near = 0.1, far = 200) {
+          super();
+          this.fov = fov; this.aspect = aspect; this.near = near; this.far = far;
+          this.target = new Vector3(0, 0, 0);
+          this.up = new Vector3(0, 1, 0);
+          this.projectionMatrix = new Matrix4();
+          this.viewMatrix = new Matrix4();
+          this.updateProjectionMatrix();
+        }
+        lookAt(x, y, z) {
+          if (x instanceof Vector3) this.target.copy(x);
+          else this.target.set(x, y, z);
+          this.viewMatrix.makeLookAt(this.position, this.target, this.up);
+        }
+        updateProjectionMatrix() {
+          this.projectionMatrix.makePerspective(this.fov, this.aspect, this.near, this.far);
+        }
+      }
+
+      class AmbientLight extends Object3D {
+        constructor(color = 0xffffff, intensity = 1) {
+          super(); this.isLight = true; this.lightType = 'ambient';
+          this.color = new Color(color); this.intensity = intensity;
+        }
+      }
+      class DirectionalLight extends Object3D {
+        constructor(color = 0xffffff, intensity = 1) {
+          super(); this.isLight = true; this.lightType = 'directional';
+          this.color = new Color(color); this.intensity = intensity;
+        }
+      }
+      class PointLight extends Object3D {
+        constructor(color = 0xffffff, intensity = 1, distance = 50) {
+          super(); this.isLight = true; this.lightType = 'point';
+          this.color = new Color(color); this.intensity = intensity; this.distance = distance;
+        }
+      }
+
+      class Float32BufferAttribute {
+        constructor(array, itemSize) {
+          this.array = array instanceof Float32Array ? array : new Float32Array(array);
+          this.itemSize = itemSize;
+        }
+      }
+      class BufferGeometry {
+        constructor() {
+          this.attributes = {};
+          this.indices = null;
+          this.boundingRadius = 1.5;
+        }
+        setAttribute(name, attr) { this.attributes[name] = attr; return this; }
+        setIndex(indices) { this.indices = new Uint16Array(indices); return this; }
+        dispose() {}
+      }
+
+      class PlaneGeometry extends BufferGeometry {
+        constructor(w = 1, h = 1) {
+          super();
+          const hw = w / 2, hh = h / 2;
+          this.w = w; this.h = h; this.d = 0.05;
+          this.boundingRadius = Math.hypot(hw, hh);
+          this.setAttribute('position', new Float32BufferAttribute([
+            -hw, -hh, 0,  hw, -hh, 0,  hw,  hh, 0, -hw,  hh, 0
+          ], 3));
+          this.setAttribute('normal', new Float32BufferAttribute([
+            0, 0, 1,  0, 0, 1,  0, 0, 1,  0, 0, 1
+          ], 3));
+          this.setAttribute('uv', new Float32BufferAttribute([
+            0, 1,  1, 1,  1, 0,  0, 0
+          ], 2));
+          this.setIndex([0, 1, 2, 0, 2, 3]);
+        }
+      }
+
+      class BoxGeometry extends BufferGeometry {
+        constructor(w = 1, h = 1, d = 1) {
+          super();
+          this.w = w; this.h = h; this.d = d;
+          const hw = w / 2, hh = h / 2, hd = d / 2;
+          this.boundingRadius = Math.hypot(hw, hh, hd);
+          // 6 faces: +X, -X, +Y (Top), -Y (Bottom), +Z, -Z
+          const pos = [
+            // +Y top face (card front when laid flat or box top)
+            -hw, hh, -hd,  -hw, hh, hd,   hw, hh, hd,   hw, hh, -hd,
+            // -Y bottom face
+            -hw,-hh, hd,   -hw,-hh,-hd,   hw,-hh,-hd,   hw,-hh, hd,
+            // +Z front face
+            -hw,-hh, hd,    hw,-hh, hd,   hw, hh, hd,  -hw, hh, hd,
+            // -Z back face
+             hw,-hh,-hd,   -hw,-hh,-hd,  -hw, hh,-hd,   hw, hh,-hd,
+            // +X right face
+             hw,-hh, hd,    hw,-hh,-hd,   hw, hh,-hd,   hw, hh, hd,
+            // -X left face
+            -hw,-hh,-hd,   -hw,-hh, hd,  -hw, hh, hd,  -hw, hh,-hd,
+          ];
+          const norm = [
+            0,1,0, 0,1,0, 0,1,0, 0,1,0,
+            0,-1,0, 0,-1,0, 0,-1,0, 0,-1,0,
+            0,0,1, 0,0,1, 0,0,1, 0,0,1,
+            0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1,
+            1,0,0, 1,0,0, 1,0,0, 1,0,0,
+            -1,0,0, -1,0,0, -1,0,0, -1,0,0
+          ];
+          const uv = [
+            0,0, 0,1, 1,1, 1,0,
+            0,0, 0,1, 1,1, 1,0,
+            0,1, 1,1, 1,0, 0,0,
+            0,1, 1,1, 1,0, 0,0,
+            0,1, 1,1, 1,0, 0,0,
+            0,1, 1,1, 1,0, 0,0
+          ];
+          const idx = [];
+          for (let f = 0; f < 6; f++) {
+            const o = f * 4;
+            idx.push(o, o+1, o+2, o, o+2, o+3);
+          }
+          this.setAttribute('position', new Float32BufferAttribute(pos, 3));
+          this.setAttribute('normal', new Float32BufferAttribute(norm, 3));
+          this.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+          this.setIndex(idx);
+        }
+      }
+
+      class SphereGeometry extends BufferGeometry {
+        constructor(radius = 1, segW = 20, segH = 14) {
+          super();
+          this.boundingRadius = radius;
+          const pos = [], norm = [], uv = [], idx = [];
+          for (let y = 0; y <= segH; y++) {
+            const v = y / segH;
+            const phi = v * Math.PI;
+            for (let x = 0; x <= segW; x++) {
+              const u = x / segW;
+              const theta = u * Math.PI * 2;
+              const nx = -Math.cos(theta) * Math.sin(phi);
+              const ny = Math.cos(phi);
+              const nz = Math.sin(theta) * Math.sin(phi);
+              pos.push(radius * nx, radius * ny, radius * nz);
+              norm.push(nx, ny, nz);
+              uv.push(u, v);
+            }
+          }
+          for (let y = 0; y < segH; y++) {
+            for (let x = 0; x < segW; x++) {
+              const a = y * (segW + 1) + x;
+              const b = a + segW + 1;
+              idx.push(a, b, a + 1, b, b + 1, a + 1);
+            }
+          }
+          this.setAttribute('position', new Float32BufferAttribute(pos, 3));
+          this.setAttribute('normal', new Float32BufferAttribute(norm, 3));
+          this.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+          this.setIndex(idx);
+        }
+      }
+
+      class RingGeometry extends BufferGeometry {
+        constructor(innerR = 0.5, outerR = 1, seg = 32) {
+          super();
+          this.boundingRadius = outerR;
+          const pos = [], norm = [], uv = [], idx = [];
+          for (let i = 0; i <= seg; i++) {
+            const a = (i / seg) * Math.PI * 2;
+            const c = Math.cos(a), s = Math.sin(a);
+            pos.push(innerR * c, innerR * s, 0, outerR * c, outerR * s, 0);
+            norm.push(0, 0, 1, 0, 0, 1);
+            uv.push(i / seg, 0, i / seg, 1);
+          }
+          for (let i = 0; i < seg; i++) {
+            const o = i * 2;
+            idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+          }
+          this.setAttribute('position', new Float32BufferAttribute(pos, 3));
+          this.setAttribute('normal', new Float32BufferAttribute(norm, 3));
+          this.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+          this.setIndex(idx);
+        }
+      }
+
+      class CylinderGeometry extends BufferGeometry {
+        constructor(rTop = 1, rBot = 1, height = 1, seg = 24) {
+          super();
+          this.boundingRadius = Math.max(rTop, rBot, height);
+          const pos = [], norm = [], uv = [], idx = [];
+          const hh = height / 2;
+          for (let i = 0; i <= seg; i++) {
+            const u = i / seg;
+            const a = u * Math.PI * 2;
+            const c = Math.cos(a), s = Math.sin(a);
+            pos.push(rTop * c, hh, rTop * s, rBot * c, -hh, rBot * s);
+            norm.push(c, 0.2, s, c, -0.2, s);
+            uv.push(u, 0, u, 1);
+          }
+          for (let i = 0; i < seg; i++) {
+            const o = i * 2;
+            idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+          }
+          // Top cap
+          const topCenterIdx = pos.length / 3;
+          pos.push(0, hh, 0); norm.push(0, 1, 0); uv.push(0.5, 0.5);
+          for (let i = 0; i <= seg; i++) {
+            const a = (i / seg) * Math.PI * 2;
+            const c = Math.cos(a), s = Math.sin(a);
+            pos.push(rTop * c, hh, rTop * s);
+            norm.push(0, 1, 0);
+            uv.push(0.5 + 0.5 * c, 0.5 + 0.5 * s);
+          }
+          for (let i = 0; i < seg; i++) {
+            idx.push(topCenterIdx, topCenterIdx + 1 + i + 1, topCenterIdx + 1 + i);
+          }
+          this.setAttribute('position', new Float32BufferAttribute(pos, 3));
+          this.setAttribute('normal', new Float32BufferAttribute(norm, 3));
+          this.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+          this.setIndex(idx);
+        }
+      }
+
+      class CanvasTexture {
+        constructor(canvas) {
+          this.image = canvas;
+          this.needsUpdate = true;
+          this._glTex = null;
+        }
+        dispose() {}
+      }
+
+      class Material {
+        constructor(params = {}) {
+          this.color = new Color(params.color !== undefined ? params.color : 0xffffff);
+          this.emissive = new Color(params.emissive !== undefined ? params.emissive : 0x000000);
+          this.emissiveIntensity = params.emissiveIntensity !== undefined ? params.emissiveIntensity : 1;
+          this.map = params.map || null;
+          this.transparent = !!params.transparent;
+          this.opacity = params.opacity !== undefined ? params.opacity : 1.0;
+          this.roughness = params.roughness !== undefined ? params.roughness : 0.4;
+          this.metalness = params.metalness !== undefined ? params.metalness : 0.2;
+          this.size = params.size || 2.5;
+          this.unlit = false;
+        }
+        dispose() {}
+      }
+      class MeshStandardMaterial extends Material {}
+      class MeshBasicMaterial extends Material {
+        constructor(p) { super(p); this.unlit = true; }
+      }
+      class PointsMaterial extends Material {
+        constructor(p) { super(p); this.unlit = true; }
+      }
+
+      class Mesh extends Object3D {
+        constructor(geometry, material) {
+          super();
+          this.geometry = geometry;
+          this.material = Array.isArray(material) ? material[2] || material[0] : material;
+          this.isMesh = true;
+        }
+      }
+      class Points extends Object3D {
+        constructor(geometry, material) {
+          super();
+          this.geometry = geometry;
+          this.material = material;
+          this.isPoints = true;
+        }
+      }
+
+      class Raycaster {
+        constructor() {
+          this.rayOrigin = new Vector3();
+          this.rayDir = new Vector3();
+        }
+        setFromCamera(ndc, camera) {
+          // Compute world-space ray from camera
+          const forward = camera.target.clone().sub(camera.position).normalize();
+          const right = forward.clone().cross(camera.up).normalize();
+          const up = right.clone().cross(forward).normalize();
+          const tanHalfFov = Math.tan((camera.fov * Math.PI / 180) / 2);
+          const dx = ndc.x * camera.aspect * tanHalfFov;
+          const dy = ndc.y * tanHalfFov;
+          this.rayOrigin.copy(camera.position);
+          this.rayDir.copy(forward)
+            .add(right.multiplyScalar(dx))
+            .add(up.multiplyScalar(dy))
+            .normalize();
+        }
+        intersectObjects(objects, recursive = true) {
+          const list = [];
+          const collect = (arr) => {
+            for (const o of arr) {
+              if (!o.visible) continue;
+              if (o.isMesh) list.push(o);
+              if (recursive && o.children.length) collect(o.children);
+            }
+          };
+          collect(objects);
+
+          const hits = [];
+          for (const mesh of list) {
+            const e = mesh.matrixWorld.elements;
+            const center = new Vector3(e[12], e[13], e[14]);
+            const scaleMax = Math.max(
+              Math.hypot(e[0], e[1], e[2]),
+              Math.hypot(e[4], e[5], e[6]),
+              Math.hypot(e[8], e[9], e[10])
+            );
+            const r = (mesh.geometry.boundingRadius || 1.2) * scaleMax * 0.88;
+            const oc = center.clone().sub(this.rayOrigin);
+            const tProj = oc.dot(this.rayDir);
+            if (tProj < 0) continue;
+            const d2 = oc.dot(oc) - tProj * tProj;
+            if (d2 <= r * r) {
+              hits.push({ object: mesh, distance: tProj });
+            }
+          }
+          hits.sort((a, b) => a.distance - b.distance);
+          return hits;
+        }
+      }
+
+      class WebGLRenderer {
+        constructor({ canvas, antialias = true, alpha = false } = {}) {
+          this.domElement = canvas;
+          const gl = canvas.getContext('webgl', { antialias, alpha }) || canvas.getContext('experimental-webgl');
+          this.gl = gl;
+          this.pixelRatio = 1;
+          this._initShaders();
+        }
+        setPixelRatio(pr) { this.pixelRatio = Math.min(pr || 1, 2); }
+        setSize(w, h) {
+          this.domElement.width = Math.max(1, Math.floor(w * this.pixelRatio));
+          this.domElement.height = Math.max(1, Math.floor(h * this.pixelRatio));
+          this.domElement.style.width = w + 'px';
+          this.domElement.style.height = h + 'px';
+          if (this.gl) this.gl.viewport(0, 0, this.domElement.width, this.domElement.height);
+        }
+        _initShaders() {
+          const gl = this.gl;
+          if (!gl) return;
+          const vsSource = `
+            attribute vec3 aPos;
+            attribute vec3 aNorm;
+            attribute vec2 aUv;
+            uniform mat4 uModel;
+            uniform mat4 uView;
+            uniform mat4 uProj;
+            uniform float uPointSize;
+            varying vec3 vWorldPos;
+            varying vec3 vNormal;
+            varying vec2 vUv;
+            void main() {
+              vec4 worldPos = uModel * vec4(aPos, 1.0);
+              vWorldPos = worldPos.xyz;
+              vNormal = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNorm);
+              vUv = aUv;
+              gl_Position = uProj * uView * worldPos;
+              gl_PointSize = uPointSize;
+            }
+          `;
+          const fsSource = `
+            precision mediump float;
+            varying vec3 vWorldPos;
+            varying vec3 vNormal;
+            varying vec2 vUv;
+            uniform vec3 uColor;
+            uniform vec3 uEmissive;
+            uniform float uOpacity;
+            uniform int uUseTex;
+            uniform int uUnlit;
+            uniform int uIsPoints;
+            uniform sampler2D uTex;
+            uniform vec3 uAmbient;
+            uniform vec3 uDirLightPos;
+            uniform vec3 uDirLightColor;
+            uniform vec3 uPointLightPos;
+            uniform vec3 uPointLightColor;
+            uniform vec3 uCamPos;
+            void main() {
+              if (uIsPoints == 1) {
+                vec2 pc = gl_PointCoord - vec2(0.5);
+                float dist = length(pc);
+                if (dist > 0.5) discard;
+                float alpha = smoothstep(0.5, 0.1, dist) * uOpacity;
+                gl_FragColor = vec4(uColor, alpha);
+                return;
+              }
+              vec4 base = vec4(uColor, uOpacity);
+              if (uUseTex == 1) {
+                vec4 texColor = texture2D(uTex, vUv);
+                base = vec4(texColor.rgb * uColor, texColor.a * uOpacity);
+              }
+              if (uUnlit == 1) {
+                gl_FragColor = vec4(base.rgb + uEmissive, base.a);
+                return;
+              }
+              vec3 N = normalize(vNormal);
+              vec3 Ldir = normalize(uDirLightPos);
+              float diffDir = max(dot(N, Ldir), 0.0);
+
+              vec3 pVec = uPointLightPos - vWorldPos;
+              float pDist = length(pVec);
+              vec3 Lpt = normalize(pVec);
+              float atten = 1.0 / (1.0 + 0.03 * pDist + 0.004 * pDist * pDist);
+              float diffPt = max(dot(N, Lpt), 0.0) * atten;
+
+              vec3 V = normalize(uCamPos - vWorldPos);
+              vec3 H = normalize(Ldir + V);
+              float spec = pow(max(dot(N, H), 0.0), 28.0) * 0.35;
+
+              vec3 lighting = uAmbient + uDirLightColor * diffDir + uPointLightColor * diffPt;
+              vec3 finalRgb = base.rgb * lighting + uEmissive + vec3(spec) * uDirLightColor;
+              gl_FragColor = vec4(finalRgb, base.a);
+            }
+          `;
+          const compile = (type, src) => {
+            const s = gl.createShader(type);
+            gl.shaderSource(s, src);
+            gl.compileShader(s);
+            return s;
+          };
+          const prog = gl.createProgram();
+          gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSource));
+          gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSource));
+          gl.linkProgram(prog);
+          gl.useProgram(prog);
+          this.prog = prog;
+          this.locs = {
+            aPos: gl.getAttribLocation(prog, 'aPos'),
+            aNorm: gl.getAttribLocation(prog, 'aNorm'),
+            aUv: gl.getAttribLocation(prog, 'aUv'),
+            uModel: gl.getUniformLocation(prog, 'uModel'),
+            uView: gl.getUniformLocation(prog, 'uView'),
+            uProj: gl.getUniformLocation(prog, 'uProj'),
+            uPointSize: gl.getUniformLocation(prog, 'uPointSize'),
+            uColor: gl.getUniformLocation(prog, 'uColor'),
+            uEmissive: gl.getUniformLocation(prog, 'uEmissive'),
+            uOpacity: gl.getUniformLocation(prog, 'uOpacity'),
+            uUseTex: gl.getUniformLocation(prog, 'uUseTex'),
+            uUnlit: gl.getUniformLocation(prog, 'uUnlit'),
+            uIsPoints: gl.getUniformLocation(prog, 'uIsPoints'),
+            uTex: gl.getUniformLocation(prog, 'uTex'),
+            uAmbient: gl.getUniformLocation(prog, 'uAmbient'),
+            uDirLightPos: gl.getUniformLocation(prog, 'uDirLightPos'),
+            uDirLightColor: gl.getUniformLocation(prog, 'uDirLightColor'),
+            uPointLightPos: gl.getUniformLocation(prog, 'uPointLightPos'),
+            uPointLightColor: gl.getUniformLocation(prog, 'uPointLightColor'),
+            uCamPos: gl.getUniformLocation(prog, 'uCamPos')
+          };
+        }
+        _ensureBuffers(geom) {
+          const gl = this.gl;
+          if (geom._glReady) return;
+          const createBuf = (target, data) => {
+            const b = gl.createBuffer();
+            gl.bindBuffer(target, b);
+            gl.bufferData(target, data, gl.STATIC_DRAW);
+            return b;
+          };
+          geom._posBuf = createBuf(gl.ARRAY_BUFFER, geom.attributes.position.array);
+          const posCount = geom.attributes.position.array.length / 3;
+          const normArr = geom.attributes.normal
+            ? geom.attributes.normal.array
+            : new Float32Array(posCount * 3);
+          const uvArr = geom.attributes.uv
+            ? geom.attributes.uv.array
+            : new Float32Array(posCount * 2);
+          geom._normBuf = createBuf(gl.ARRAY_BUFFER, normArr);
+          geom._uvBuf = createBuf(gl.ARRAY_BUFFER, uvArr);
+          if (geom.indices) {
+            geom._idxBuf = createBuf(gl.ELEMENT_ARRAY_BUFFER, geom.indices);
+            geom._idxCount = geom.indices.length;
+          } else {
+            geom._vertCount = posCount;
+          }
+          geom._glReady = true;
+        }
+        _ensureTexture(tex) {
+          const gl = this.gl;
+          if (!tex._glTex) {
+            tex._glTex = gl.createTexture();
+            tex.needsUpdate = true;
+          }
+          if (tex.needsUpdate) {
+            gl.bindTexture(gl.TEXTURE_2D, tex._glTex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tex.image);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            tex.needsUpdate = false;
+          }
+        }
+        render(scene, camera) {
+          const gl = this.gl;
+          if (!gl) return;
+          scene.updateMatrixWorld();
+          camera.lookAt(camera.target);
+
+          const bg = scene.background || new Color(0x070a14);
+          gl.clearColor(bg.r, bg.g, bg.b, 1.0);
+          gl.enable(gl.DEPTH_TEST);
+          gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+          gl.useProgram(this.prog);
+          const L = this.locs;
+          gl.uniformMatrix4fv(L.uView, false, camera.viewMatrix.elements);
+          gl.uniformMatrix4fv(L.uProj, false, camera.projectionMatrix.elements);
+          gl.uniform3f(L.uCamPos, camera.position.x, camera.position.y, camera.position.z);
+
+          // Gather lights
+          let amb = [0.35, 0.35, 0.42];
+          let dirPos = [5, 15, 8], dirCol = [0.9, 0.85, 0.75];
+          let ptPos = [0, 6, -2], ptCol = [0.6, 0.5, 0.3];
+          const meshes = [];
+          scene.traverse((obj) => {
+            if (!obj.visible) return;
+            if (obj.isLight) {
+              const c = obj.color, k = obj.intensity;
+              if (obj.lightType === 'ambient') amb = [c.r * k, c.g * k, c.b * k];
+              else if (obj.lightType === 'directional') {
+                dirPos = [obj.position.x, obj.position.y, obj.position.z];
+                dirCol = [c.r * k, c.g * k, c.b * k];
+              } else if (obj.lightType === 'point') {
+                ptPos = [obj.position.x, obj.position.y, obj.position.z];
+                ptCol = [c.r * k, c.g * k, c.b * k];
+              }
+            } else if (obj.isMesh || obj.isPoints) {
+              meshes.push(obj);
+            }
+          });
+
+          gl.uniform3fv(L.uAmbient, amb);
+          gl.uniform3fv(L.uDirLightPos, dirPos);
+          gl.uniform3fv(L.uDirLightColor, dirCol);
+          gl.uniform3fv(L.uPointLightPos, ptPos);
+          gl.uniform3fv(L.uPointLightColor, ptCol);
+
+          // Opaque first, transparent second
+          meshes.sort((a, b) => (a.material.transparent ? 1 : 0) - (b.material.transparent ? 1 : 0));
+
+          for (const m of meshes) {
+            const geom = m.geometry;
+            const mat = m.material;
+            if (!geom || !mat) continue;
+            this._ensureBuffers(geom);
+
+            if (mat.transparent || m.isPoints) {
+              gl.enable(gl.BLEND);
+              gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            } else {
+              gl.disable(gl.BLEND);
+            }
+
+            gl.uniformMatrix4fv(L.uModel, false, m.matrixWorld.elements);
+            gl.uniform3f(L.uColor, mat.color.r, mat.color.g, mat.color.b);
+            const em = mat.emissive || { r: 0, g: 0, b: 0 };
+            const emI = mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 1;
+            gl.uniform3f(L.uEmissive, em.r * emI, em.g * emI, em.b * emI);
+            gl.uniform1f(L.uOpacity, mat.opacity !== undefined ? mat.opacity : 1.0);
+            gl.uniform1i(L.uUnlit, mat.unlit ? 1 : 0);
+            gl.uniform1i(L.uIsPoints, m.isPoints ? 1 : 0);
+            gl.uniform1f(L.uPointSize, (mat.size || 2.5) * this.pixelRatio);
+
+            if (mat.map) {
+              this._ensureTexture(mat.map);
+              gl.activeTexture(gl.TEXTURE0);
+              gl.bindTexture(gl.TEXTURE_2D, mat.map._glTex);
+              gl.uniform1i(L.uTex, 0);
+              gl.uniform1i(L.uUseTex, 1);
+            } else {
+              gl.uniform1i(L.uUseTex, 0);
+            }
+
+            gl.bindBuffer(gl.ARRAY_BUFFER, geom._posBuf);
+            gl.enableVertexAttribArray(L.aPos);
+            gl.vertexAttribPointer(L.aPos, 3, gl.FLOAT, false, 0, 0);
+
+            if (L.aNorm !== -1) {
+              gl.bindBuffer(gl.ARRAY_BUFFER, geom._normBuf);
+              gl.enableVertexAttribArray(L.aNorm);
+              gl.vertexAttribPointer(L.aNorm, 3, gl.FLOAT, false, 0, 0);
+            }
+            if (L.aUv !== -1) {
+              gl.bindBuffer(gl.ARRAY_BUFFER, geom._uvBuf);
+              gl.enableVertexAttribArray(L.aUv);
+              gl.vertexAttribPointer(L.aUv, 2, gl.FLOAT, false, 0, 0);
+            }
+
+            if (m.isPoints) {
+              gl.drawArrays(gl.POINTS, 0, geom._vertCount);
+            } else if (geom._idxBuf) {
+              gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, geom._idxBuf);
+              gl.drawElements(gl.TRIANGLES, geom._idxCount, gl.UNSIGNED_SHORT, 0);
+            } else {
+              gl.drawArrays(gl.TRIANGLES, 0, geom._vertCount);
+            }
+          }
+        }
+      }
+
+      return {
+        Vector2, Vector3, Color, Matrix4, Object3D, Group, Scene,
+        PerspectiveCamera, AmbientLight, DirectionalLight, PointLight,
+        BufferGeometry, Float32BufferAttribute, PlaneGeometry, BoxGeometry,
+        SphereGeometry, RingGeometry, CylinderGeometry, CanvasTexture,
+        MeshStandardMaterial, MeshBasicMaterial, PointsMaterial,
+        Mesh, Points, Raycaster, WebGLRenderer,
+        DoubleSide: 2, AdditiveBlending: 2
+      };
+    }
+
+    const THREE = window.THREE || createThreeWebGLEngine();
+
+    // =========================================================================
+    // 2. COMPLETE SUPERNOVA GDD CARD CATALOG (35 CARDS: SN-01..SN-30 + 5 PROTOTYPES)
+    // =========================================================================
+    const CARD_CATALOG = {
+      // ATTACK-TYPE VARIANTS (SN-01 to SN-10)
+      'SN-01': {
+        id: 'SN-01', name: 'Dawnblade Scout', level: 0, type: 'Attack', atk: 1400, def: 300,
+        dayText: 'When summoned, look at top 2 cards of your deck; add 1 Level 1 card to your hand and place the other on the bottom of your deck.',
+        nightText: 'This card can attack your opponent directly if they only control cards in Horizontal (Defense) Position.'
+      },
+      'SN-02': {
+        id: 'SN-02', name: 'Emberfang Ravager', level: 0, type: 'Attack', atk: 1500, def: 200,
+        dayText: 'Gains +300 ATK when attacking a Horizontal (Defense) Position card.',
+        nightText: 'When destroyed and sent to Underworld Zone, switch 1 opponent field card between Vertical and Horizontal Position.'
+      },
+      'SN-03': {
+        id: 'SN-03', name: 'Duskstalker Assassin', level: 0, type: 'Attack', atk: 1300, def: 400,
+        dayText: 'Cannot be targeted for attacks while you control a Defense-type card on the field.',
+        nightText: 'Gains +400 ATK. Once per turn, banish 1 card from opponent Underworld Zone to deal 300 burn damage to their LP.',
+        hasNightActive: true
+      },
+      'SN-04': {
+        id: 'SN-04', name: 'Graveflare Striker', level: 0, type: 'Attack', atk: 1200, def: 500,
+        dayText: 'Once per turn, discard 1 card from your hand to return 1 Level 0 card from your Underworld Zone to your hand.',
+        nightText: 'Gains +200 ATK for each card in your Underworld Zone (max +800 ATK).',
+        hasDayActive: true
+      },
+      'SN-05': {
+        id: 'SN-05', name: 'Helion Lancer', level: 1, type: 'Attack', atk: 2100, def: 500,
+        dayText: 'When this card destroys an opponent Horizontal (Defense) Position card in battle, inflict 600 bonus burn damage.',
+        nightText: 'Once per turn, you may switch this card from Vertical (Attack) to Horizontal (Defense) Position (even after attacking).',
+        hasNightActive: true
+      },
+      'SN-06': {
+        id: 'SN-06', name: 'Umbral Soulreaper', level: 1, type: 'Attack', atk: 2000, def: 600,
+        dayText: 'When summoned, return 1 Attack-type card from your Underworld Zone to your hand.',
+        nightText: 'Whenever this card destroys an opponent card in battle, send the top 2 cards of opponent deck to their Underworld Zone.'
+      },
+      'SN-07': {
+        id: 'SN-07', name: 'Solar Berserker', level: 1, type: 'Attack', atk: 2300, def: 400,
+        dayText: 'Gains +400 ATK during your Battle Phase, but must attack if able.',
+        nightText: 'Negates Day Effect. Once per turn, sacrifice 1 other friendly card (summoned on a previous turn) to destroy 1 opponent Vertical (Attack) card.',
+        hasNightActive: true
+      },
+      'SN-08': {
+        id: 'SN-08', name: 'Corona Dreadknight', level: 2, type: 'Attack', atk: 2700, def: 800,
+        dayText: 'Once per turn, target 1 opponent Horizontal (Defense) card; switch it to Vertical (Attack) Position and reduce its ATK by 500 until End Phase.',
+        nightText: 'When destroyed and sent to Underworld Zone, special summon 1 Level 1 card from your Underworld Zone in Vertical (Attack) Position.',
+        hasDayActive: true
+      },
+      'SN-09': {
+        id: 'SN-09', name: 'Voidrift Executioner', level: 2, type: 'Attack', atk: 2600, def: 900,
+        dayText: 'Once per turn, banish 2 cards from your Underworld Zone to destroy 1 Support-type card on the field.',
+        nightText: 'Gains +400 ATK. Your opponent cannot activate hand-triggered Support effects during your Battle Phase.',
+        hasDayActive: true
+      },
+      'SN-10': {
+        id: 'SN-10', name: 'Apocalypse Nova Dragon', level: 3, type: 'Attack', atk: 3600, def: 1600, isPartnerEligible: true,
+        dayText: 'When summoned, destroy all opponent cards with DEF < 2,000. Once per turn, revive 1 Level 1 or Level 2 Attack-type card from your Underworld Zone.',
+        nightText: 'Once per turn, force the global field state to become Day until the End Phase. When dealing battle damage in Night, banish top 3 cards of opponent deck.',
+        hasDayActive: true, hasNightActive: true
+      },
+
+      // DEFENSE-TYPE VARIANTS (SN-11 to SN-20)
+      'SN-11': {
+        id: 'SN-11', name: 'Sunstone Sentinel', level: 0, type: 'Defense', atk: 300, def: 1600,
+        dayText: 'Gains +300 DEF. While in Horizontal (Defense) Position, opponent cannot target other Level 0 cards for attacks.',
+        nightText: 'When this card is destroyed in battle, gain 500 Life Points.'
+      },
+      'SN-12': {
+        id: 'SN-12', name: 'Nocturne Gargoyle', level: 0, type: 'Defense', atk: 400, def: 1500,
+        dayText: 'At the start of your End Phase, if this card is in Vertical (Attack) Position, switch it to Horizontal (Defense) Position.',
+        nightText: 'Gains +500 DEF. Cannot be destroyed by opponent Day/Night card effects while in Horizontal (Defense) Position.'
+      },
+      'SN-13': {
+        id: 'SN-13', name: 'Chronos Gear-Wall', level: 0, type: 'Defense', atk: 200, def: 1700,
+        dayText: 'Once per turn, place 1 card from your Underworld Zone on bottom of your deck; gain +300 DEF until your next turn.',
+        nightText: 'Can be sacrificed on the same turn it was summoned if used to summon a Defense-type card (bypasses next-turn sacrifice cooldown).',
+        hasDayActive: true
+      },
+      'SN-14': {
+        id: 'SN-14', name: 'Mirror-Shard Guardian', level: 0, type: 'Defense', atk: 500, def: 1400,
+        dayText: 'Whenever an opponent Attack-type card declares an attack against this card, that attacker loses 300 ATK during damage calculation.',
+        nightText: 'When this card is sacrificed for a Level 1 summon, draw 1 card.'
+      },
+      'SN-15': {
+        id: 'SN-15', name: 'Obsidian Aegis Knight', level: 1, type: 'Defense', atk: 600, def: 2400,
+        dayText: 'All opponent attacks must target this card if it is in Horizontal (Defense) Position.',
+        nightText: 'Once per turn, if this card would be destroyed in battle, banish 1 Defense-type card from your Underworld Zone instead.'
+      },
+      'SN-16': {
+        id: 'SN-16', name: 'Sanctum Warden', level: 1, type: 'Defense', atk: 700, def: 2200,
+        dayText: 'When summoned, return 1 Level 0 Defense-type card from your Underworld Zone to your hand.',
+        nightText: 'Friendly Support-type cards on the field gain +600 DEF and cannot be targeted by opponent card effects.'
+      },
+      'SN-17': {
+        id: 'SN-17', name: 'Lunar Ironclad', level: 1, type: 'Defense', atk: 500, def: 2500,
+        dayText: 'Gains +200 DEF for each open slot on your field.',
+        nightText: 'Whenever an opponent card attacks this Horizontal (Defense) card and takes counter-damage (ATK < DEF), inflict an extra 400 burn damage.'
+      },
+      'SN-18': {
+        id: 'SN-18', name: 'Celestial Citadel', level: 2, type: 'Defense', atk: 800, def: 3100,
+        dayText: 'Once per turn, target 1 card in your Underworld Zone; summon it onto an open slot in Horizontal (Defense) Position.',
+        nightText: 'Friendly cards in Horizontal (Defense) Position cannot be switched to Vertical (Attack) Position by opponent card effects.',
+        hasDayActive: true
+      },
+      'SN-19': {
+        id: 'SN-19', name: 'Eclipse Dread-Wall', level: 2, type: 'Defense', atk: 900, def: 2900,
+        dayText: 'Once per turn, pay 500 LP to negate 1 opponent Support card effect on the field until End Phase.',
+        nightText: 'Gains +500 DEF. Once per turn / start of battle, switch 1 opponent Vertical (Attack) Position card to Horizontal (Defense) Position.',
+        hasDayActive: true, hasNightActive: true
+      },
+      'SN-20': {
+        id: 'SN-20', name: 'Aethelgard, Eternal Bastion', level: 3, type: 'Defense', atk: 1500, def: 3900, isPartnerEligible: true,
+        dayText: 'Friendly cards on the field cannot be destroyed by card effects. Once per turn, gain 400 LP for each card you control on the field.',
+        nightText: 'May attack while in Horizontal (Defense) Position using its DEF stat as its ATK! When destroying an opponent card, return 1 card from your Underworld Zone to hand.',
+        hasDayActive: true
+      },
+
+      // SUPPORT-TYPE VARIANTS (SN-21 to SN-30)
+      'SN-21': {
+        id: 'SN-21', name: 'Soul-Lantern Shepherd', level: 0, type: 'Support', atk: 600, def: 900,
+        handText: 'During Main Phase, discard this card from your hand to Underworld Zone; return 1 Level 0 or Level 1 card from your Underworld Zone to your hand.',
+        dayText: 'On Field: Gain 400 Life Points whenever a card is returned from your Underworld Zone (or activate once per turn to gain 400 LP).',
+        nightText: 'On Field: Once per turn, summon 1 Level 0 card from your Underworld Zone onto an open field slot in Horizontal (Defense) Position.',
+        hasHandTrigger: true, hasDayActive: true, hasNightActive: true
+      },
+      'SN-22': {
+        id: 'SN-22', name: 'Equinox Pendulum', level: 0, type: 'Support', atk: 700, def: 800,
+        handText: 'During Main Phase, discard this card from your hand to Underworld Zone; switch the global field state (Day <-> Night) until the End Phase.',
+        dayText: 'On Field: Friendly Attack-type cards gain +200 ATK.',
+        nightText: 'On Field: Friendly Defense-type cards gain +200 DEF.',
+        hasHandTrigger: true
+      },
+      'SN-23': {
+        id: 'SN-23', name: 'Astral Scribe', level: 0, type: 'Support', atk: 500, def: 1000,
+        dayText: 'On Field: Once per turn, draw 1 card, then discard 1 card from your hand to the Underworld Zone.',
+        nightText: 'On Field: Once per turn, look at the top 3 cards of opponent deck and send 1 to their Underworld Zone.',
+        hasDayActive: true, hasNightActive: true
+      },
+      'SN-24': {
+        id: 'SN-24', name: 'Temporal Hourglass', level: 0, type: 'Support', atk: 600, def: 800,
+        handText: 'Discard this card from your hand to the Underworld Zone; switch 1 friendly card on the field between Vertical and Horizontal Position.',
+        dayText: 'On Field: Once per turn, target 1 friendly Level 0 card summoned this turn; it may be sacrificed this turn for a Level 1 summon.',
+        nightText: 'On Field: Opponent Level 1 and Level 2 cards require 1 additional card in their Underworld Zone to activate effects.',
+        hasHandTrigger: true, hasDayActive: true
+      },
+      'SN-25': {
+        id: 'SN-25', name: 'Starlight Alchemist', level: 0, type: 'Support', atk: 800, def: 700,
+        dayText: 'On Field: Once per turn, shuffle up to 3 cards from your Underworld Zone back into your deck, then gain 300 Life Points.',
+        nightText: 'On Field: Once per turn, sacrifice this card (if summoned on a previous turn) to add 1 Level 2 card from your deck to your hand.',
+        hasDayActive: true, hasNightActive: true
+      },
+      'SN-26': {
+        id: 'SN-26', name: 'Twilight Oracle', level: 1, type: 'Support', atk: 1200, def: 1500,
+        dayText: 'On Field: Once per turn, target 1 face-up card on the field; it treats the current field state as Night instead of Day until End Phase.',
+        nightText: 'On Field: Once per turn, target 1 face-up card on the field; it treats the current field state as Day instead of Night until End Phase.',
+        hasDayActive: true, hasNightActive: true
+      },
+      'SN-27': {
+        id: 'SN-27', name: 'Rift-Weaver Conduit', level: 1, type: 'Support', atk: 1300, def: 1400,
+        dayText: 'On Field: Whenever you perform a Sacrifice Summon, draw 1 card.',
+        nightText: 'On Field: Once per turn, return 1 Level 1 card from your Underworld Zone to your hand, and opponent discards 1 random card.',
+        hasNightActive: true
+      },
+      'SN-28': {
+        id: 'SN-28', name: 'Necropolis Bell-Ringer', level: 2, type: 'Support', atk: 1700, def: 2000,
+        dayText: 'On Field: Once per turn, pay 800 Life Points; revive 1 Level 1 or Level 2 card from your Underworld Zone onto an open field slot.',
+        nightText: 'On Field: Cards in your opponent Underworld Zone cannot be returned to hand or field by card effects.',
+        hasDayActive: true
+      },
+      'SN-29': {
+        id: 'SN-29', name: 'Celestial Pact-Keeper', level: 2, type: 'Support', atk: 1800, def: 1900,
+        dayText: 'On Field: While your Partner Card is face-up in Partner Zone, gains +600 ATK and you may perform 1 additional Support summon per turn.',
+        nightText: 'On Field: Once per turn, target 1 Level 2 card you control; it counts as 2 × Level 2 sacrifices when summoning your Partner Card!',
+        hasNightActive: true
+      },
+      'SN-30': {
+        id: 'SN-30', name: 'Chronovore, Architect of Eclipse', level: 3, type: 'Support', atk: 2400, def: 2700, isPartnerEligible: true,
+        dayText: 'On Field: All friendly cards have BOTH Day and Night Effects active simultaneously! Once per turn, return up to 2 cards from Underworld Zone to hand.',
+        nightText: 'On Field: Negate Night Effects of all opponent cards. Once per turn, send top 3 cards of opponent deck to Underworld Zone or destroy 1 opponent card.',
+        hasDayActive: true, hasNightActive: true
+      },
+
+      // SECTION 9 SAMPLE PROTOTYPE CARDS (SN-P1 to SN-P5)
+      'SN-P1': {
+        id: 'SN-P1', name: 'Solar Flare Vanguard', level: 2, type: 'Attack', atk: 2400, def: 600,
+        dayText: 'Gains +600 ATK during battle. When this card destroys an opponent card, deal 500 burn damage to opponent Life Points.',
+        nightText: 'Cannot declare a direct attack. Once per turn, discard 1 card to destroy 1 Defense-type card on the field.',
+        hasNightActive: true
+      },
+      'SN-P2': {
+        id: 'SN-P2', name: 'Eclipse Bastion Golem', level: 1, type: 'Defense', atk: 500, def: 2600,
+        dayText: 'Opponent Attack-type cards must target this card first if able.',
+        nightText: 'Gains +400 DEF. Whenever this card survives an attack, draw 1 card.'
+      },
+      'SN-P3': {
+        id: 'SN-P3', name: 'Twilight Astrolabe', level: 0, type: 'Support', atk: 800, def: 1000,
+        dayText: 'Once per turn, draw 1 card, then place 1 card from your hand on bottom of deck. Friendly Attack-type cards gain +300 ATK.',
+        nightText: 'Once per turn, negate 1 opponent card Night Effect until end of turn. Friendly Defense-type cards cannot be destroyed by card effects.',
+        hasDayActive: true, hasNightActive: true
+      },
+      'SN-P4': {
+        id: 'SN-P4', name: 'Celestial Prism', level: 0, type: 'Support', atk: 600, def: 1200,
+        handText: 'During Main Phase, discard this card from hand to Underworld Zone; draw 1 card, and if Night, 1 friendly card gains +400 ATK/+400 DEF.',
+        dayText: 'On Field: Once per turn, switch 1 friendly card battle position between Vertical (Attack) and Horizontal (Defense).',
+        nightText: 'On Field: All friendly Support-type cards on the field gain +500 DEF.',
+        hasHandTrigger: true, hasDayActive: true
+      },
+      'SN-P5': {
+        id: 'SN-P5', name: 'Supernova Archon', level: 3, type: 'Attack', atk: 3500, def: 2000, isPartnerEligible: true,
+        dayText: 'Gains +500 ATK for each Attack-type card in your Underworld Zone. Once per turn, destroy 1 opponent card on the field.',
+        nightText: 'Immune to opponent Support card effects. When dealing battle damage to opponent, banish the top 2 cards of their deck.',
+        hasDayActive: true
+      }
+    };
+
+    // Pre-Constructed 40-Card Starter Decks from GDD Section 11
+    const STARTER_DECKS = {
+      A: {
+        name: 'Starter Deck A: Solar Recursion',
+        partner: 'SN-10',
+        cards: [
+          // Level 0 (18)
+          'SN-01','SN-01','SN-01', 'SN-02','SN-02','SN-02', 'SN-04','SN-04','SN-04',
+          'SN-11','SN-11','SN-11', 'SN-21','SN-21','SN-21', 'SN-22','SN-22','SN-22',
+          // Level 1 (12)
+          'SN-05','SN-05','SN-05', 'SN-06','SN-06','SN-06', 'SN-07','SN-07',
+          'SN-15','SN-15', 'SN-27','SN-27',
+          // Level 2 (8)
+          'SN-08','SN-08','SN-08', 'SN-09','SN-09', 'SN-28','SN-28','SN-28',
+          // Level 3 (2)
+          'SN-10','SN-10'
+        ]
+      },
+      B: {
+        name: 'Starter Deck B: Lunar Eclipse Control',
+        partner: 'SN-20',
+        cards: [
+          // Level 0 (18)
+          'SN-12','SN-12','SN-12', 'SN-13','SN-13','SN-13', 'SN-14','SN-14','SN-14',
+          'SN-03','SN-03','SN-03', 'SN-23','SN-23','SN-23', 'SN-24','SN-24','SN-24',
+          // Level 1 (12)
+          'SN-16','SN-16','SN-16', 'SN-17','SN-17','SN-17', 'SN-15','SN-15',
+          'SN-26','SN-26', 'SN-06','SN-06',
+          // Level 2 (8)
+          'SN-18','SN-18','SN-18', 'SN-19','SN-19','SN-19', 'SN-29','SN-29',
+          // Level 3 (2)
+          'SN-30','SN-30'
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 3. GAME STATE & CORE GDD RULES ENGINE
+    // =========================================================================
+    let instanceCounter = 1;
+    function createCardInstance(cardId, owner) {
+      const proto = CARD_CATALOG[cardId];
+      return {
+        uid: 'c_' + (instanceCounter++),
+        id: proto.id,
+        name: proto.name,
+        level: proto.level,
+        type: proto.type,
+        baseAtk: proto.atk,
+        baseDef: proto.def,
+        dayText: proto.dayText,
+        nightText: proto.nightText,
+        handText: proto.handText || null,
+        hasHandTrigger: !!proto.hasHandTrigger,
+        hasDayActive: !!proto.hasDayActive,
+        hasNightActive: !!proto.hasNightActive,
+        isPartner: false,
+        owner,
+        position: 'VERTICAL', // 'VERTICAL' (Attack) or 'HORIZONTAL' (Defense)
+        turnSummoned: -1,
+        switchedPosThisTurn: false,
+        attackedThisTurn: false,
+        usedDayEffectThisTurn: false,
+        usedNightEffectThisTurn: false,
+        usedOnceProtection: false,
+        tempAtkMod: 0,
+        tempDefMod: 0,
+        permDefMod: 0,
+        overrideCycle: null, // 'DAY' | 'NIGHT' | null (via SN-26 Twilight Oracle)
+        bypassCooldownThisTurn: false, // via SN-24 Temporal Hourglass
+        doublePartnerSacrifice: false, // via SN-29 Celestial Pact-Keeper
+        effectsNegatedUntilTurn: -1
+      };
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    const G = {
+      turn: 1,
+      baseCycle: 'DAY',        // Flips automatically at the start of every turn
+      overrideCycle: null,     // Temporary global override until End Phase (SN-10, SN-22)
+      activePlayer: 'PLAYER',  // 'PLAYER' | 'AI'
+      phase: 'MAIN1',          // 'MAIN1' | 'BATTLE' | 'MAIN2' | 'END'
+      gameOver: false,
+      winner: null,
+      winReason: '',
+      selectedDeckKey: 'A',
+      selectedPartnerId: 'SN-10',
+      coinWinner: 'PLAYER',
+      chosenStartCycle: 'DAY',
+      chosenTurnOrder: 'FIRST',
+
+      // Interactive UI Selection State
+      selectedSource: null,    // { zone: 'HAND'|'FIELD'|'PARTNER', index, owner, card }
+      pendingSummon: null,     // { card, fromZone: 'HAND'|'PARTNER', handIndex, position: 'VERTICAL'|'HORIZONTAL', requiredLevel, requiredCount, selectedSlots: [] }
+      pendingAttackSlot: null, // slot index of attacking card on player field
+
+      players: {
+        PLAYER: {
+          lp: 7000,
+          deck: [],
+          hand: [],
+          field: [null, null, null, null, null], // 5 Unified Field Slots
+          underworld: [],
+          banished: [],
+          partner: null,
+          partnerInZone: true,
+          summonedTypesThisTurn: { Attack: 0, Defense: 0, Support: 0 }
+        },
+        AI: {
+          lp: 7000,
+          deck: [],
+          hand: [],
+          field: [null, null, null, null, null],
+          underworld: [],
+          banished: [],
+          partner: null,
+          partnerInZone: true,
+          summonedTypesThisTurn: { Attack: 0, Defense: 0, Support: 0 }
+        }
+      }
+    };
+
+    function getGlobalCycle() {
+      return G.overrideCycle || G.baseCycle;
+    }
+
+    // Determines effective cycle ('DAY', 'NIGHT', or 'BOTH') for a specific card on the field
+    function getCardEffectiveCycle(card) {
+      if (!card) return getGlobalCycle();
+      const p = G.players[card.owner];
+      const opp = G.players[card.owner === 'PLAYER' ? 'AI' : 'PLAYER'];
+
+      // Check if SN-30 Chronovore is active on friendly field during Day
+      const globalC = getGlobalCycle();
+      const hasFriendlyChronovoreDay = p.field.some(
+        c => c && c.id === 'SN-30' && c.effectsNegatedUntilTurn < G.turn && (c.overrideCycle || globalC) === 'DAY'
+      );
+      if (hasFriendlyChronovoreDay) return 'BOTH';
+
+      const cState = card.overrideCycle || globalC;
+      // Check if opponent SN-30 Chronovore is negating Night Effects during Night
+      if (cState === 'NIGHT') {
+        const oppHasChronovoreNight = opp.field.some(
+          c => c && c.id === 'SN-30' && c.effectsNegatedUntilTurn < G.turn && (c.overrideCycle || globalC) === 'NIGHT'
+        );
+        if (oppHasChronovoreNight) return 'NONE';
+      }
+      return cState;
+    }
+
+    function isDayActiveFor(card) {
+      if (!card || card.effectsNegatedUntilTurn >= G.turn) return false;
+      if (card.id === 'SN-07' && getCardEffectiveCycle(card) === 'NIGHT') return false;
+      const st = getCardEffectiveCycle(card);
+      return st === 'DAY' || st === 'BOTH';
+    }
+
+    function isNightActiveFor(card) {
+      if (!card || card.effectsNegatedUntilTurn >= G.turn) return false;
+      const st = getCardEffectiveCycle(card);
+      return st === 'NIGHT' || st === 'BOTH';
+    }
+
+    // Compute dynamic ATK and DEF including all continuous Day/Night field auras
+    function getEffectiveStats(card, combatTarget = null) {
+      if (!card) return { atk: 0, def: 0 };
+      const ownerObj = G.players[card.owner];
+      const oppKey = card.owner === 'PLAYER' ? 'AI' : 'PLAYER';
+      const oppObj = G.players[oppKey];
+
+      let atk = card.baseAtk + card.tempAtkMod;
+      let def = card.baseDef + card.tempDefMod + card.permDefMod;
+
+      const dayOn = isDayActiveFor(card);
+      const nightOn = isNightActiveFor(card);
+
+      // Self continuous modifiers
+      if (card.id === 'SN-02' && dayOn && combatTarget && combatTarget.position === 'HORIZONTAL') atk += 300;
+      if (card.id === 'SN-03' && nightOn) atk += 400;
+      if (card.id === 'SN-04' && nightOn) atk += Math.min(800, ownerObj.underworld.length * 200);
+      if (card.id === 'SN-07' && dayOn && G.phase === 'BATTLE' && G.activePlayer === card.owner) atk += 400;
+      if (card.id === 'SN-09' && nightOn) atk += 400;
+      if (card.id === 'SN-11' && dayOn) def += 300;
+      if (card.id === 'SN-12' && nightOn) def += 500;
+      if (card.id === 'SN-17' && dayOn) {
+        const openSlots = ownerObj.field.filter(s => s === null).length;
+        def += openSlots * 200;
+      }
+      if (card.id === 'SN-19' && nightOn) def += 500;
+      if (card.id === 'SN-29' && dayOn && ownerObj.partnerInZone) atk += 600;
+      if (card.id === 'SN-P1' && dayOn && G.phase === 'BATTLE') atk += 600;
+      if (card.id === 'SN-P2' && nightOn) def += 400;
+      if (card.id === 'SN-P5' && dayOn) {
+        const atkInUw = ownerObj.underworld.filter(c => c.type === 'Attack').length;
+        atk += atkInUw * 500;
+      }
+
+      // Friendly field auras
+      for (const ally of ownerObj.field) {
+        if (!ally) continue;
+        if (ally.id === 'SN-22') {
+          if (isDayActiveFor(ally) && card.type === 'Attack') atk += 200;
+          if (isNightActiveFor(ally) && card.type === 'Defense') def += 200;
+        }
+        if (ally.id === 'SN-16' && isNightActiveFor(ally) && card.type === 'Support') def += 600;
+        if (ally.id === 'SN-P3' && isDayActiveFor(ally) && card.type === 'Attack') atk += 300;
+        if (ally.id === 'SN-P4' && isNightActiveFor(ally) && card.type === 'Support') def += 500;
+      }
+
+      // SN-14 Mirror-Shard Guardian debuff against Attack-type attacker during Day
+      if (combatTarget && combatTarget.id === 'SN-14' && isDayActiveFor(combatTarget) && card.type === 'Attack') {
+        atk = Math.max(0, atk - 300);
+      }
+
+      return { atk: Math.max(0, atk), def: Math.max(0, def) };
+    }
+
+    function getMaxSummonsForType(playerKey, cardType) {
+      const p = G.players[playerKey];
+      if (cardType === 'Support') {
+        const hasPactKeeper = p.field.some(c => c && c.id === 'SN-29' && isDayActiveFor(c)) && p.partnerInZone;
+        if (hasPactKeeper) return 2;
+      }
+      return 1;
+    }
+
+    // Check if a field card is eligible to be sacrificed for targetCard
+    function isCardEligibleForSacrifice(fieldCard, targetCard) {
+      if (!fieldCard || !targetCard) return false;
+      const reqLevel = targetCard.level - 1;
+      if (fieldCard.level !== reqLevel) return false;
+
+      // Next-Turn Sacrifice Cooldown check
+      if (fieldCard.turnSummoned < G.turn) return true;
+      if (fieldCard.bypassCooldownThisTurn && targetCard.level === 1) return true;
+      // SN-13 Chronos Gear-Wall Night Effect exception
+      if (fieldCard.id === 'SN-13' && isNightActiveFor(fieldCard) && targetCard.type === 'Defense') {
+        return true;
+      }
+      return false;
+    }
+
+    function getEligibleSacrificeSlots(playerKey, targetCard) {
+      const p = G.players[playerKey];
+      const slots = [];
+      p.field.forEach((c, idx) => {
+        if (c && isCardEligibleForSacrifice(c, targetCard)) slots.push(idx);
+      });
+      return slots;
+    }
+
+    function getSacrificeWeight(fieldCard, targetCard) {
+      // SN-29 Celestial Pact-Keeper Night Effect allows 1 Level 2 card to count as 2 sacrifices for Partner Card
+      if (targetCard.isPartner && targetCard.level === 3 && fieldCard.level === 2 && fieldCard.doublePartnerSacrifice) {
+        return 2;
+      }
+      return 1;
+    }
+
+    function canSummonCard(playerKey, card) {
+      const p = G.players[playerKey];
+      // Check Once-Per-Type-Per-Turn limit
+      const maxForType = getMaxSummonsForType(playerKey, card.type);
+      if (p.summonedTypesThisTurn[card.type] >= maxForType) {
+        return { ok: false, reason: `Already summoned ${card.type}-type card this turn (max ${maxForType}/turn).` };
+      }
+
+      if (card.level === 0) {
+        const hasOpenSlot = p.field.some(s => s === null);
+        if (!hasOpenSlot) return { ok: false, reason: 'All 5 unified field slots are full.' };
+        return { ok: true, requiredCount: 0, eligibleSlots: [] };
+      }
+
+      // Level 1, 2, or 3 requires sacrificing cards from preceding level
+      const reqCount = card.level; // LV1 -> 1xLV0, LV2 -> 2xLV1, LV3 -> 3xLV2
+      const eligibleSlots = getEligibleSacrificeSlots(playerKey, card);
+      let totalWeight = 0;
+      for (const idx of eligibleSlots) {
+        totalWeight += getSacrificeWeight(p.field[idx], card);
+      }
+      if (totalWeight < reqCount) {
+        return {
+          ok: false,
+          reason: `Requires ${reqCount} × Level ${card.level - 1} card(s) summoned on a previous turn (Ready: ${totalWeight}).`
+        };
+      }
+      return { ok: true, requiredCount: reqCount, eligibleSlots };
+    }
+
+    // Move a card from field to Underworld Zone (or Partner Zone if Partner Card!)
+    function sendCardToUnderworldOrPartner(card, fromFieldSlot = null, wasBattleDestruction = false) {
+      if (!card) return;
+      const p = G.players[card.owner];
+      if (fromFieldSlot !== null && p.field[fromFieldSlot] === card) {
+        p.field[fromFieldSlot] = null;
+      }
+      // Reset field state
+      card.tempAtkMod = 0;
+      card.tempDefMod = 0;
+      card.overrideCycle = null;
+      card.bypassCooldownThisTurn = false;
+      card.doublePartnerSacrifice = false;
+
+      if (card.isPartner) {
+        // Partner Cards NEVER go to Underworld Zone; return face-up to Partner Zone!
+        p.partnerInZone = true;
+        card.position = 'VERTICAL';
+        addLog(`⭐ ${card.name} (Partner Card) returned face-up to ${card.owner === 'PLAYER' ? 'Your' : 'Rival'} Partner Zone!`);
+        return;
+      }
+
+      p.underworld.push(card);
+
+      // Trigger Underworld / Destruction effects
+      if (wasBattleDestruction) {
+        // SN-11 Sunstone Sentinel Night Effect: gain 500 LP when destroyed in battle
+        if (card.id === 'SN-11' && getGlobalCycle() === 'NIGHT') {
+          p.lp += 500;
+          addLog(`🌙 ${card.name} Night Effect: ${card.owner} gained +500 LP!`);
+        }
+        // SN-02 Emberfang Ravager Night Effect: switch 1 opponent card position
+        if (card.id === 'SN-02' && getGlobalCycle() === 'NIGHT') {
+          const opp = G.players[card.owner === 'PLAYER' ? 'AI' : 'PLAYER'];
+          const t = opp.field.find(c => c !== null);
+          if (t) {
+            t.position = t.position === 'VERTICAL' ? 'HORIZONTAL' : 'VERTICAL';
+            addLog(`🌙 Emberfang Ravager switched ${t.name} to ${t.position}!`);
+          }
+        }
+        // SN-08 Corona Dreadknight Night Effect: revive 1 Level 1 card in Vertical Attack Position
+        if (card.id === 'SN-08' && getGlobalCycle() === 'NIGHT') {
+          const openIdx = p.field.findIndex(s => s === null);
+          const lv1Idx = p.underworld.findIndex(c => c.level === 1 && c.uid !== card.uid);
+          if (openIdx !== -1 && lv1Idx !== -1) {
+            const revived = p.underworld.splice(lv1Idx, 1)[0];
+            revived.position = 'VERTICAL';
+            revived.turnSummoned = G.turn;
+            p.field[openIdx] = revived;
+            addLog(`🌙 Corona Dreadknight revived ${revived.name} from Underworld!`);
+          }
+        }
+      }
+    }
+
+    function returnCardFromUnderworldToHand(playerKey, uwIndex) {
+      const p = G.players[playerKey];
+      const opp = G.players[playerKey === 'PLAYER' ? 'AI' : 'PLAYER'];
+      // Check SN-28 Necropolis Bell-Ringer Night lock
+      const lockedByBellRinger = opp.field.some(c => c && c.id === 'SN-28' && isNightActiveFor(c));
+      if (lockedByBellRinger) {
+        addLog(`🚫 Underworld locked by opponent Necropolis Bell-Ringer (Night Effect)!`);
+        return null;
+      }
+      if (uwIndex < 0 || uwIndex >= p.underworld.length) return null;
+      const card = p.underworld.splice(uwIndex, 1)[0];
+      p.hand.push(card);
+
+      // SN-21 Soul-Lantern Shepherd Day Effect: gain 400 LP whenever card returned from Underworld
+      p.field.forEach(c => {
+        if (c && c.id === 'SN-21' && isDayActiveFor(c)) {
+          p.lp += 400;
+          addLog(`☀️ Soul-Lantern Shepherd granted +400 LP on Underworld recovery!`);
+        }
+      });
+      return card;
+    }
+
+    function drawCard(playerKey, count = 1, isMandatoryTurnDraw = false) {
+      const p = G.players[playerKey];
+      for (let i = 0; i < count; i++) {
+        if (p.deck.length === 0) {
+          // Victory Condition 2: Deck-Out (0 cards remaining when required to draw)
+          G.gameOver = true;
+          G.winner = playerKey === 'PLAYER' ? 'AI' : 'PLAYER';
+          G.winReason = `${playerKey === 'PLAYER' ? 'You' : 'AI Rival'} ran out of cards in the Main Deck (Deck-Out Victory)!`;
+          addLog(`🏆 MATCH OVER: ${G.winReason}`);
+          syncUI();
+          showVictoryModal();
+          return false;
+        }
+        const c = p.deck.pop();
+        p.hand.push(c);
+      }
+      return true;
+    }
+
+    function checkLPVictory() {
+      if (G.gameOver) return true;
+      if (G.players.PLAYER.lp <= 0) {
+        G.players.PLAYER.lp = 0;
+        G.gameOver = true;
+        G.winner = 'AI';
+        G.winReason = 'Your Life Points were reduced to 0!';
+        addLog(`🏆 MATCH OVER: AI Rival wins by Life Point Depletion!`);
+        syncUI();
+        showVictoryModal();
+        return true;
+      }
+      if (G.players.AI.lp <= 0) {
+        G.players.AI.lp = 0;
+        G.gameOver = true;
+        G.winner = 'PLAYER';
+        G.winReason = "AI Rival's Life Points were reduced to 0!";
+        addLog(`🏆 VICTORY: You reduced AI Rival's Life Points to 0!`);
+        syncUI();
+        showVictoryModal();
+        return true;
+      }
+      return false;
+    }
+
+    // Execute Summon (Level 0 direct or Level 1-3 Sacrifice Summon, including Partner Card)
+    function executeSummon(playerKey, card, fromZone, handIndex, position, sacrificeSlots = []) {
+      const p = G.players[playerKey];
+      const opp = G.players[playerKey === 'PLAYER' ? 'AI' : 'PLAYER'];
+
+      // Process sacrifices first
+      let mirrorShardTriggered = false;
+      for (const sIdx of sacrificeSlots) {
+        const sacCard = p.field[sIdx];
+        if (sacCard) {
+          if (sacCard.id === 'SN-14' && isNightActiveFor(sacCard) && card.level === 1) {
+            mirrorShardTriggered = true;
+          }
+          addLog(`🔥 ${playerKey === 'PLAYER' ? 'You' : 'Rival'} sacrificed ${sacCard.name} (LV${sacCard.level}).`);
+          sendCardToUnderworldOrPartner(sacCard, sIdx, false);
+        }
+      }
+
+      // Find open field slot
+      const targetSlot = p.field.findIndex(s => s === null);
+      if (targetSlot === -1) return false;
+
+      if (fromZone === 'HAND') {
+        p.hand.splice(handIndex, 1);
+      } else if (fromZone === 'PARTNER') {
+        p.partnerInZone = false;
+      }
+
+      card.position = position; // 'VERTICAL' or 'HORIZONTAL'
+      card.turnSummoned = G.turn;
+      card.switchedPosThisTurn = false;
+      card.attackedThisTurn = false;
+      card.usedDayEffectThisTurn = false;
+      card.usedNightEffectThisTurn = false;
+      card.usedOnceProtection = false;
+
+      p.field[targetSlot] = card;
+      p.summonedTypesThisTurn[card.type] += 1;
+
+      const posLabel = position === 'VERTICAL' ? 'Attack (Vertical)' : 'Defense (Horizontal)';
+      addLog(`✨ ${playerKey === 'PLAYER' ? 'You' : 'Rival'} summoned ${card.name} [LV${card.level} ${card.type}] in ${posLabel}!`);
+      spawn3DSummonBurst(playerKey, targetSlot, card.type);
+
+      // Check SN-14 Mirror-Shard Guardian sacrifice draw
+      if (mirrorShardTriggered) {
+        addLog(`🌙 Mirror-Shard Guardian Night Effect: Drew 1 card on Level 1 sacrifice!`);
+        drawCard(playerKey, 1);
+      }
+
+      // Check SN-27 Rift-Weaver Conduit Day Effect (draw 1 on Sacrifice Summon)
+      if (sacrificeSlots.length > 0) {
+        p.field.forEach(ally => {
+          if (ally && ally.id === 'SN-27' && isDayActiveFor(ally) && ally.uid !== card.uid) {
+            addLog(`☀️ Rift-Weaver Conduit: Drew 1 card from Sacrifice Summon!`);
+            drawCard(playerKey, 1);
+          }
+        });
+      }
+
+      // On-Summon Effects
+      if (card.id === 'SN-01' && isDayActiveFor(card)) {
+        // Look at top 2 cards, add 1 Level 1 card to hand
+        const top2 = p.deck.slice(-2);
+        const lv1 = top2.find(c => c.level === 1);
+        if (lv1) {
+          const idxInDeck = p.deck.indexOf(lv1);
+          p.deck.splice(idxInDeck, 1);
+          p.hand.push(lv1);
+          addLog(`☀️ Dawnblade Scout added ${lv1.name} (LV1) from top of deck to hand!`);
+        }
+      }
+      if (card.id === 'SN-06' && isDayActiveFor(card)) {
+        const uwIdx = p.underworld.findIndex(c => c.type === 'Attack');
+        if (uwIdx !== -1) {
+          const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
+          if (rec) addLog(`☀️ Umbral Soulreaper recovered ${rec.name} from Underworld!`);
+        }
+      }
+      if (card.id === 'SN-16' && isDayActiveFor(card)) {
+        const uwIdx = p.underworld.findIndex(c => c.level === 0 && c.type === 'Defense');
+        if (uwIdx !== -1) {
+          const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
+          if (rec) addLog(`☀️ Sanctum Warden recovered ${rec.name} from Underworld!`);
+        }
+      }
+      if (card.id === 'SN-10' && isDayActiveFor(card)) {
+        // Destroy all opponent cards with DEF < 2000
+        const oppHasShield = opp.field.some(c => c && c.id === 'SN-20' && isDayActiveFor(c));
+        if (!oppHasShield) {
+          opp.field.forEach((oc, oIdx) => {
+            if (oc) {
+              const st = getEffectiveStats(oc);
+              const immuneGargoyle = oc.id === 'SN-12' && isNightActiveFor(oc) && oc.position === 'HORIZONTAL';
+              if (st.def < 2000 && !immuneGargoyle) {
+                addLog(`🔥 Apocalypse Nova Dragon obliterated ${oc.name} (DEF ${st.def} < 2000)!`);
+                sendCardToUnderworldOrPartner(oc, oIdx, false);
+              }
+            }
+          });
+        }
+      }
+
+      rebuild3DBoard();
+      syncUI();
+      return true;
+    }
+
+    // Validate attack targets considering Taunt / Stealth Day & Night effects
+    function getValidAttackTargets(attackerOwner, attackerCard) {
+      const oppKey = attackerOwner === 'PLAYER' ? 'AI' : 'PLAYER';
+      const opp = G.players[oppKey];
+      const oppCards = opp.field.map((c, idx) => ({ card: c, idx })).filter(x => x.card !== null);
+
+      if (oppCards.length === 0) {
+        // SN-P1 Solar Flare Vanguard Night restriction: Cannot declare direct attack
+        if (attackerCard.id === 'SN-P1' && isNightActiveFor(attackerCard)) {
+          return { slots: [], canDirect: false };
+        }
+        return { slots: [], canDirect: true };
+      }
+
+      // Check SN-01 Dawnblade Scout Night Effect: Can attack directly if opponent only controls Horizontal (Defense) cards
+      const allHorizontal = oppCards.every(x => x.card.position === 'HORIZONTAL');
+      const canScoutDirect = attackerCard.id === 'SN-01' && isNightActiveFor(attackerCard) && allHorizontal;
+
+      // Priority 1: SN-15 Obsidian Aegis Knight (Day, Horizontal) -> All attacks must target it
+      const aegisTargets = oppCards.filter(x => x.card.id === 'SN-15' && isDayActiveFor(x.card) && x.card.position === 'HORIZONTAL');
+      if (aegisTargets.length > 0) {
+        return { slots: aegisTargets.map(x => x.idx), canDirect: canScoutDirect };
+      }
+
+      // Priority 2: SN-P2 Eclipse Bastion Golem (Day) -> Attack-type cards must target it
+      if (attackerCard.type === 'Attack') {
+        const golemTargets = oppCards.filter(x => x.card.id === 'SN-P2' && isDayActiveFor(x.card));
+        if (golemTargets.length > 0) {
+          return { slots: golemTargets.map(x => x.idx), canDirect: canScoutDirect };
+        }
+      }
+
+      // Filter out untargetable cards:
+      // - SN-03 Duskstalker Assassin (Day) while controlling a Defense-type card
+      // - Other Level 0 cards while SN-11 Sunstone Sentinel (Day, Horizontal) is on field
+      const oppHasDefense = oppCards.some(x => x.card.type === 'Defense');
+      const oppHasSunstoneGuard = oppCards.some(x => x.card.id === 'SN-11' && isDayActiveFor(x.card) && x.card.position === 'HORIZONTAL');
+
+      let filtered = oppCards.filter(x => {
+        if (x.card.id === 'SN-03' && isDayActiveFor(x.card) && oppHasDefense) return false;
+        if (oppHasSunstoneGuard && x.card.level === 0 && x.card.id !== 'SN-11') return false;
+        return true;
+      });
+      if (filtered.length === 0) filtered = oppCards;
+
+      return { slots: filtered.map(x => x.idx), canDirect: canScoutDirect };
+    }
+
+    // Execute Combat according to GDD Section 7 Table
+    function executeAttack(attackerOwner, attackerSlot, targetSlot = 'DIRECT') {
+      const atkPlayer = G.players[attackerOwner];
+      const defOwner = attackerOwner === 'PLAYER' ? 'AI' : 'PLAYER';
+      const defPlayer = G.players[defOwner];
+      const attacker = atkPlayer.field[attackerSlot];
+      if (!attacker) return;
+
+      attacker.attackedThisTurn = true;
+      const atkStats = getEffectiveStats(attacker, targetSlot !== 'DIRECT' ? defPlayer.field[targetSlot] : null);
+      // SN-20 Aethelgard Night Effect: attacks in Horizontal Defense using DEF as ATK!
+      const attackerCombatVal = (attacker.id === 'SN-20' && isNightActiveFor(attacker) && attacker.position === 'HORIZONTAL')
+        ? atkStats.def
+        : atkStats.atk;
+
+      if (targetSlot === 'DIRECT') {
+        defPlayer.lp -= attackerCombatVal;
+        addLog(`⚔️ DIRECT STRIKE! ${attacker.name} dealt ${attackerCombatVal} LP damage to ${defOwner === 'PLAYER' ? 'You' : 'Rival'}!`);
+        trigger3DAttackAnim(attackerOwner, attackerSlot, defOwner, 2);
+
+        // On battle damage triggers (SN-10 Night, SN-P5 Night)
+        handleBattleDamageTriggers(attacker, defPlayer);
+        checkLPVictory();
+        rebuild3DBoard();
+        syncUI();
+        return;
+      }
+
+      const target = defPlayer.field[targetSlot];
+      if (!target) return;
+      const defStats = getEffectiveStats(target, attacker);
+      trigger3DAttackAnim(attackerOwner, attackerSlot, defOwner, targetSlot);
+
+      if (target.position === 'VERTICAL') {
+        // Attack (Vertical) vs. Attack (Vertical) — Compare ATK vs. Target ATK
+        const diff = attackerCombatVal - defStats.atk;
+        if (diff > 0) {
+          defPlayer.lp -= diff;
+          addLog(`⚔️ ${attacker.name} (${attackerCombatVal} ATK) destroyed ${target.name} (${defStats.atk} ATK)! ${defOwner} lost ${diff} LP.`);
+          destroyTargetInBattle(attacker, attackerOwner, target, defOwner, targetSlot);
+          handleBattleDamageTriggers(attacker, defPlayer);
+        } else if (diff === 0) {
+          addLog(`💥 Mutual destruction! ${attacker.name} (${attackerCombatVal}) vs ${target.name} (${defStats.atk}). 0 LP damage.`);
+          destroyTargetInBattle(attacker, attackerOwner, target, defOwner, targetSlot);
+          sendCardToUnderworldOrPartner(attacker, attackerSlot, true);
+        } else {
+          const recoil = Math.abs(diff);
+          atkPlayer.lp -= recoil;
+          addLog(`🛡️ Counter-clash! ${attacker.name} (${attackerCombatVal}) was overpowered by ${target.name} (${defStats.atk})! ${attackerOwner} lost ${recoil} LP.`);
+          sendCardToUnderworldOrPartner(attacker, attackerSlot, true);
+        }
+      } else {
+        // Attack (Vertical) vs. Defense (Horizontal) — Compare ATK vs. Target DEF (GDD Section 7 Table)
+        const diff = attackerCombatVal - defStats.def;
+        if (diff > 0) {
+          defPlayer.lp -= diff;
+          addLog(`⚔️ ${attacker.name} (${attackerCombatVal} ATK) breached ${target.name} (${defStats.def} DEF)! ${defOwner} lost ${diff} LP.`);
+          // SN-05 Helion Lancer Day Effect: +600 burn damage when destroying Horizontal Defense card
+          if (attacker.id === 'SN-05' && isDayActiveFor(attacker)) {
+            defPlayer.lp -= 600;
+            addLog(`☀️ Helion Lancer inflicted +600 bonus burn damage!`);
+          }
+          destroyTargetInBattle(attacker, attackerOwner, target, defOwner, targetSlot);
+          handleBattleDamageTriggers(attacker, defPlayer);
+        } else if (diff === 0) {
+          addLog(`🛡️ Stalemate! ${attacker.name} (${attackerCombatVal} ATK) vs ${target.name} (${defStats.def} DEF). Neither destroyed, 0 LP damage.`);
+          if (target.id === 'SN-P2' && isNightActiveFor(target)) {
+            addLog(`🌙 Eclipse Bastion Golem survived attack: ${defOwner} draws 1 card!`);
+            drawCard(defOwner, 1);
+          }
+        } else {
+          // Attacker ATK < Target DEF: Target survives; Attacking player loses LP equal to (Target DEF - Attacker ATK)
+          const counterDmg = Math.abs(diff);
+          atkPlayer.lp -= counterDmg;
+          addLog(`🛡️ Counter-Wall! ${target.name} (${defStats.def} DEF) repelled ${attacker.name} (${attackerCombatVal} ATK)! ${attackerOwner} took ${counterDmg} LP counter-damage.`);
+          // SN-17 Lunar Ironclad Night Effect: +400 extra burn damage on counter-damage
+          if (target.id === 'SN-17' && isNightActiveFor(target)) {
+            atkPlayer.lp -= 400;
+            addLog(`🌙 Lunar Ironclad reflected +400 extra burn damage!`);
+          }
+          if (target.id === 'SN-P2' && isNightActiveFor(target)) {
+            addLog(`🌙 Eclipse Bastion Golem survived attack: ${defOwner} draws 1 card!`);
+            drawCard(defOwner, 1);
+          }
+        }
+      }
+
+      checkLPVictory();
+      rebuild3DBoard();
+      syncUI();
+    }
+
+    function destroyTargetInBattle(attacker, attackerOwner, target, defOwner, targetSlot) {
+      const defPlayer = G.players[defOwner];
+      const atkPlayer = G.players[attackerOwner];
+
+      // Check SN-15 Obsidian Aegis Knight Night Effect survival (banish 1 Defense card from Underworld instead)
+      if (target.id === 'SN-15' && isNightActiveFor(target) && !target.usedOnceProtection) {
+        const defIdx = defPlayer.underworld.findIndex(c => c.type === 'Defense');
+        if (defIdx !== -1) {
+          const banished = defPlayer.underworld.splice(defIdx, 1)[0];
+          defPlayer.banished.push(banished);
+          target.usedOnceProtection = true;
+          addLog(`🌙 Obsidian Aegis Knight banished ${banished.name} from Underworld to survive battle!`);
+          return;
+        }
+      }
+
+      sendCardToUnderworldOrPartner(target, targetSlot, true);
+
+      // Attacker on-kill effects
+      if (attacker.id === 'SN-P1' && isDayActiveFor(attacker)) {
+        defPlayer.lp -= 500;
+        addLog(`☀️ Solar Flare Vanguard dealt +500 burn damage!`);
+      }
+      if (attacker.id === 'SN-06' && isNightActiveFor(attacker)) {
+        const milled = defPlayer.deck.splice(-2);
+        defPlayer.underworld.push(...milled);
+        addLog(`🌙 Umbral Soulreaper milled ${milled.length} card(s) from ${defOwner}'s deck to Underworld!`);
+      }
+      if (attacker.id === 'SN-20' && isNightActiveFor(attacker) && atkPlayer.underworld.length > 0) {
+        const rec = returnCardFromUnderworldToHand(attackerOwner, atkPlayer.underworld.length - 1);
+        if (rec) addLog(`🌙 Aethelgard returned ${rec.name} from Underworld to hand!`);
+      }
+    }
+
+    function handleBattleDamageTriggers(attacker, defPlayer) {
+      if (attacker.id === 'SN-10' && isNightActiveFor(attacker)) {
+        const banished = defPlayer.deck.splice(-3);
+        defPlayer.banished.push(...banished);
+        addLog(`🌙 Apocalypse Nova Dragon banished top ${banished.length} card(s) of opponent's deck!`);
+      }
+      if (attacker.id === 'SN-P5' && isNightActiveFor(attacker)) {
+        const banished = defPlayer.deck.splice(-2);
+        defPlayer.banished.push(...banished);
+        addLog(`🌙 Supernova Archon banished top ${banished.length} card(s) of opponent's deck!`);
+      }
+    }
+
+    // Activate Support Hand-Trigger Effects (Unlimited per turn, does NOT use Support summon!)
+    function activateHandTrigger(playerKey, handIndex) {
+      const p = G.players[playerKey];
+      const card = p.hand[handIndex];
+      if (!card || !card.hasHandTrigger) return false;
+
+      // Discard from hand to Underworld Zone
+      p.hand.splice(handIndex, 1);
+      p.underworld.push(card);
+
+      if (card.id === 'SN-21') {
+        // Return 1 Level 0 or Level 1 card from Underworld to hand
+        const uwIdx = p.underworld.findIndex(c => (c.level === 0 || c.level === 1) && c.uid !== card.uid);
+        if (uwIdx !== -1) {
+          const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
+          addLog(`⚡ Hand Trigger [Soul-Lantern Shepherd]: Recovered ${rec ? rec.name : 'card'} from Underworld!`);
+        } else {
+          addLog(`⚡ Hand Trigger [Soul-Lantern Shepherd] activated.`);
+        }
+      } else if (card.id === 'SN-22') {
+        // Switch global field state Day <-> Night until End Phase
+        const cur = getGlobalCycle();
+        G.overrideCycle = cur === 'DAY' ? 'NIGHT' : 'DAY';
+        addLog(`⚡ Hand Trigger [Equinox Pendulum]: Shifted Celestial Cycle to ${G.overrideCycle} until End Phase!`);
+      } else if (card.id === 'SN-24') {
+        // Switch 1 friendly card position between Vertical and Horizontal
+        const target = p.field.find(c => c !== null);
+        if (target) {
+          target.position = target.position === 'VERTICAL' ? 'HORIZONTAL' : 'VERTICAL';
+          addLog(`⚡ Hand Trigger [Temporal Hourglass]: Switched ${target.name} to ${target.position}!`);
+        }
+      } else if (card.id === 'SN-P4') {
+        // Draw 1 card, and if Night, +400 ATK/+400 DEF to 1 friendly card
+        drawCard(playerKey, 1);
+        if (getGlobalCycle() === 'NIGHT') {
+          const target = p.field.find(c => c !== null);
+          if (target) {
+            target.tempAtkMod += 400;
+            target.tempDefMod += 400;
+            addLog(`⚡ Hand Trigger [Celestial Prism]: Drew 1 card & buffed ${target.name} (+400/+400)!`);
+          }
+        } else {
+          addLog(`⚡ Hand Trigger [Celestial Prism]: Drew 1 card!`);
+        }
+      }
+
+      G.selectedSource = null;
+      rebuild3DBoard();
+      syncUI();
+      return true;
+    }
+
+    // Activate On-Field Active Day / Night Ability
+    function activateFieldEffect(playerKey, slotIndex, mode = 'AUTO') {
+      const p = G.players[playerKey];
+      const oppKey = playerKey === 'PLAYER' ? 'AI' : 'PLAYER';
+      const opp = G.players[oppKey];
+      const card = p.field[slotIndex];
+      if (!card) return false;
+
+      const dayOn = isDayActiveFor(card);
+      const nightOn = isNightActiveFor(card);
+
+      // Determine whether to run Day or Night active effect
+      const runDay = (mode === 'DAY' || (mode === 'AUTO' && dayOn)) && card.hasDayActive && !card.usedDayEffectThisTurn;
+      const runNight = (mode === 'NIGHT' || (mode === 'AUTO' && nightOn && !runDay)) && card.hasNightActive && !card.usedNightEffectThisTurn;
+
+      if (!runDay && !runNight) {
+        addLog(`ℹ️ ${card.name} has already used its active effect or has a continuous effect.`);
+        return false;
+      }
+
+      if (runDay) {
+        card.usedDayEffectThisTurn = true;
+        switch (card.id) {
+          case 'SN-04': {
+            if (p.hand.length > 0) {
+              const uwIdx = p.underworld.findIndex(c => c.level === 0);
+              if (uwIdx !== -1) {
+                const disc = p.hand.pop();
+                p.underworld.push(disc);
+                const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
+                addLog(`☀️ Graveflare Striker: Discarded ${disc.name} to recover ${rec ? rec.name : 'LV0'}!`);
+              }
+            }
+            break;
+          }
+          case 'SN-08': {
+            // Switch 1 opponent Horizontal card to Vertical and -500 ATK
+            const oppLocked = opp.field.some(c => c && c.id === 'SN-18' && isNightActiveFor(c));
+            const target = opp.field.find(c => c && c.position === 'HORIZONTAL');
+            if (target && !oppLocked) {
+              target.position = 'VERTICAL';
+              target.tempAtkMod -= 500;
+              addLog(`☀️ Corona Dreadknight forced ${target.name} into Vertical Position (-500 ATK)!`);
+            }
+            break;
+          }
+          case 'SN-09': {
+            if (p.underworld.length >= 2) {
+              const supIdx = opp.field.findIndex(c => c && c.type === 'Support');
+              if (supIdx !== -1) {
+                p.banished.push(...p.underworld.splice(0, 2));
+                const destroyed = opp.field[supIdx];
+                sendCardToUnderworldOrPartner(destroyed, supIdx, false);
+                addLog(`☀️ Voidrift Executioner banished 2 UW cards to destroy ${destroyed.name}!`);
+              }
+            }
+            break;
+          }
+          case 'SN-10': {
+            const openIdx = p.field.findIndex(s => s === null);
+            const uwIdx = p.underworld.findIndex(c => c.type === 'Attack' && (c.level === 1 || c.level === 2));
+            if (openIdx !== -1 && uwIdx !== -1) {
+              const rev = p.underworld.splice(uwIdx, 1)[0];
+              rev.position = 'VERTICAL';
+              rev.turnSummoned = G.turn;
+              p.field[openIdx] = rev;
+              addLog(`☀️ Apocalypse Nova Dragon revived ${rev.name} onto the field!`);
+            }
+            break;
+          }
+          case 'SN-13': {
+            if (p.underworld.length > 0) {
+              const ret = p.underworld.pop();
+              p.deck.unshift(ret);
+              card.permDefMod += 300;
+              addLog(`☀️ Chronos Gear-Wall placed ${ret.name} on bottom of deck (+300 DEF)!`);
+            }
+            break;
+          }
+          case 'SN-18': {
+            const openIdx = p.field.findIndex(s => s === null);
+            if (openIdx !== -1 && p.underworld.length > 0) {
+              const rev = p.underworld.pop();
+              rev.position = 'HORIZONTAL';
+              rev.turnSummoned = G.turn;
+              rev.effectsNegatedUntilTurn = G.turn + 1;
+              p.field[openIdx] = rev;
+              addLog(`☀️ Celestial Citadel revived ${rev.name} in Horizontal Defense!`);
+            }
+            break;
+          }
+          case 'SN-19': {
+            const oppSup = opp.field.find(c => c && c.type === 'Support');
+            if (oppSup && p.lp > 500) {
+              p.lp -= 500;
+              oppSup.effectsNegatedUntilTurn = G.turn;
+              addLog(`☀️ Eclipse Dread-Wall paid 500 LP to negate ${oppSup.name}!`);
+            }
+            break;
+          }
+          case 'SN-20': {
+            const count = p.field.filter(c => c !== null).length;
+            const heal = count * 400;
+            p.lp += heal;
+            addLog(`☀️ Aethelgard, Eternal Bastion restored +${heal} Life Points!`);
+            break;
+          }
+          case 'SN-21': {
+            p.lp += 400;
+            addLog(`☀️ Soul-Lantern Shepherd restored +400 Life Points!`);
+            break;
+          }
+          case 'SN-23': {
+            if (drawCard(playerKey, 1) && p.hand.length > 0) {
+              const disc = p.hand.shift();
+              p.underworld.push(disc);
+              addLog(`☀️ Astral Scribe drew 1 card and discarded ${disc.name}!`);
+            }
+            break;
+          }
+          case 'SN-24': {
+            const lv0 = p.field.find(c => c && c.level === 0 && c.turnSummoned === G.turn);
+            if (lv0) {
+              lv0.bypassCooldownThisTurn = true;
+              addLog(`☀️ Temporal Hourglass: ${lv0.name} can now be sacrificed this turn for a LV1 summon!`);
+            }
+            break;
+          }
+          case 'SN-25': {
+            const count = Math.min(3, p.underworld.length);
+            if (count > 0) {
+              const cards = p.underworld.splice(0, count);
+              p.deck.unshift(...cards);
+              p.lp += 300;
+              addLog(`☀️ Starlight Alchemist shuffled ${count} UW card(s) into deck & gained +300 LP!`);
+            }
+            break;
+          }
+          case 'SN-26': {
+            card.overrideCycle = 'NIGHT';
+            addLog(`☀️ Twilight Oracle shifted its celestial alignment to NIGHT until End Phase!`);
+            break;
+          }
+          case 'SN-28': {
+            const openIdx = p.field.findIndex(s => s === null);
+            const uwIdx = p.underworld.findIndex(c => c.level === 1 || c.level === 2);
+            if (openIdx !== -1 && uwIdx !== -1 && p.lp > 800) {
+              p.lp -= 800;
+              const rev = p.underworld.splice(uwIdx, 1)[0];
+              rev.position = 'VERTICAL';
+              rev.turnSummoned = G.turn;
+              p.field[openIdx] = rev;
+              addLog(`☀️ Necropolis Bell-Ringer paid 800 LP to revive ${rev.name}!`);
+            }
+            break;
+          }
+          case 'SN-30': {
+            for (let i = 0; i < 2; i++) {
+              if (p.underworld.length > 0) {
+                const rec = returnCardFromUnderworldToHand(playerKey, p.underworld.length - 1);
+                if (rec) addLog(`☀️ Chronovore returned ${rec.name} from Underworld to hand!`);
+              }
+            }
+            break;
+          }
+          case 'SN-P3': {
+            if (drawCard(playerKey, 1) && p.hand.length > 0) {
+              const bot = p.hand.shift();
+              p.deck.unshift(bot);
+              addLog(`☀️ Twilight Astrolabe cycled 1 card to bottom of deck!`);
+            }
+            break;
+          }
+          case 'SN-P4': {
+            const ally = p.field.find(c => c !== null);
+            if (ally) {
+              ally.position = ally.position === 'VERTICAL' ? 'HORIZONTAL' : 'VERTICAL';
+              addLog(`☀️ Celestial Prism switched ${ally.name} to ${ally.position}!`);
+            }
+            break;
+          }
+          case 'SN-P5': {
+            const oIdx = opp.field.findIndex(c => c !== null);
+            if (oIdx !== -1) {
+              const victim = opp.field[oIdx];
+              sendCardToUnderworldOrPartner(victim, oIdx, false);
+              addLog(`☀️ Supernova Archon destroyed ${victim.name}!`);
+            }
+            break;
+          }
+        }
+      } else if (runNight) {
+        card.usedNightEffectThisTurn = true;
+        switch (card.id) {
+          case 'SN-03': {
+            if (opp.underworld.length > 0) {
+              const ban = opp.underworld.pop();
+              opp.banished.push(ban);
+              opp.lp -= 300;
+              addLog(`🌙 Duskstalker Assassin banished ${ban.name} & dealt 300 burn damage!`);
+              checkLPVictory();
+            }
+            break;
+          }
+          case 'SN-05': {
+            card.position = 'HORIZONTAL';
+            addLog(`🌙 Helion Lancer shifted into Horizontal (Defense) Position!`);
+            break;
+          }
+          case 'SN-07': {
+            const allyIdx = p.field.findIndex((c, i) => c && i !== slotIndex && c.turnSummoned < G.turn);
+            const oppVertIdx = opp.field.findIndex(c => c && c.position === 'VERTICAL');
+            if (allyIdx !== -1 && oppVertIdx !== -1) {
+              const sac = p.field[allyIdx];
+              const victim = opp.field[oppVertIdx];
+              sendCardToUnderworldOrPartner(sac, allyIdx, false);
+              sendCardToUnderworldOrPartner(victim, oppVertIdx, false);
+              addLog(`🌙 Solar Berserker sacrificed ${sac.name} to destroy ${victim.name}!`);
+            }
+            break;
+          }
+          case 'SN-10': {
+            G.overrideCycle = 'DAY';
+            addLog(`🌙 Apocalypse Nova Dragon forced the Celestial Cycle to DAY until End Phase!`);
+            break;
+          }
+          case 'SN-19': {
+            const oppVert = opp.field.find(c => c && c.position === 'VERTICAL');
+            if (oppVert) {
+              oppVert.position = 'HORIZONTAL';
+              addLog(`🌙 Eclipse Dread-Wall forced ${oppVert.name} into Horizontal Defense!`);
+            }
+            break;
+          }
+          case 'SN-21': {
+            const openIdx = p.field.findIndex(s => s === null);
+            const uwIdx = p.underworld.findIndex(c => c.level === 0);
+            if (openIdx !== -1 && uwIdx !== -1) {
+              const rev = p.underworld.splice(uwIdx, 1)[0];
+              rev.position = 'HORIZONTAL';
+              rev.turnSummoned = G.turn;
+              p.field[openIdx] = rev;
+              addLog(`🌙 Soul-Lantern Shepherd summoned ${rev.name} from Underworld in Defense!`);
+            }
+            break;
+          }
+          case 'SN-23': {
+            if (opp.deck.length > 0) {
+              const milled = opp.deck.pop();
+              opp.underworld.push(milled);
+              addLog(`🌙 Astral Scribe sent ${milled.name} from top of Rival's deck to Underworld!`);
+            }
+            break;
+          }
+          case 'SN-25': {
+            if (card.turnSummoned < G.turn) {
+              const lv2Idx = p.deck.findIndex(c => c.level === 2);
+              sendCardToUnderworldOrPartner(card, slotIndex, false);
+              if (lv2Idx !== -1) {
+                const tutored = p.deck.splice(lv2Idx, 1)[0];
+                p.hand.push(tutored);
+                addLog(`🌙 Starlight Alchemist sacrificed itself to tutor ${tutored.name} (LV2)!`);
+              }
+            }
+            break;
+          }
+          case 'SN-26': {
+            card.overrideCycle = 'DAY';
+            addLog(`🌙 Twilight Oracle shifted its celestial alignment to DAY until End Phase!`);
+            break;
+          }
+          case 'SN-27': {
+            const uwIdx = p.underworld.findIndex(c => c.level === 1);
+            if (uwIdx !== -1) {
+              const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
+              if (opp.hand.length > 0) {
+                const rIdx = Math.floor(Math.random() * opp.hand.length);
+                const disc = opp.hand.splice(rIdx, 1)[0];
+                opp.underworld.push(disc);
+                addLog(`🌙 Rift-Weaver recovered ${rec ? rec.name : 'LV1'} & forced Rival to discard ${disc.name}!`);
+              }
+            }
+            break;
+          }
+          case 'SN-29': {
+            const lv2 = p.field.find(c => c && c.level === 2);
+            if (lv2) {
+              lv2.doublePartnerSacrifice = true;
+              addLog(`🌙 Celestial Pact-Keeper: ${lv2.name} now counts as 2 × LV2 sacrifices for your Partner Card!`);
+            }
+            break;
+          }
+          case 'SN-30': {
+            const milled = opp.deck.splice(-3);
+            opp.underworld.push(...milled);
+            addLog(`🌙 Chronovore sent top ${milled.length} cards of Rival's deck to Underworld!`);
+            break;
+          }
+          case 'SN-P1': {
+            const defIdx = opp.field.findIndex(c => c && c.type === 'Defense');
+            if (defIdx !== -1 && p.hand.length > 0) {
+              const disc = p.hand.pop();
+              p.underworld.push(disc);
+              const victim = opp.field[defIdx];
+              sendCardToUnderworldOrPartner(victim, defIdx, false);
+              addLog(`🌙 Solar Flare Vanguard discarded ${disc.name} to destroy ${victim.name}!`);
+            }
+            break;
+          }
+          case 'SN-P3': {
+            const oppCard = opp.field.find(c => c !== null);
+            if (oppCard) {
+              oppCard.effectsNegatedUntilTurn = G.turn;
+              addLog(`🌙 Twilight Astrolabe negated ${oppCard.name}'s Night Effect!`);
+            }
+            break;
+          }
+        }
+      }
+
+      rebuild3DBoard();
+      syncUI();
+      return true;
+    }
+
+    // Switch Vertical (Attack) <-> Horizontal (Defense) Position during Main Phase 1 or 2
+    function toggleCardPosition(playerKey, slotIndex) {
+      const p = G.players[playerKey];
+      const card = p.field[slotIndex];
+      if (!card) return false;
+      if (card.turnSummoned === G.turn) {
+        addLog(`⚠️ Cannot manually switch position on the same turn a card is summoned.`);
+        return false;
+      }
+      if (card.switchedPosThisTurn) {
+        addLog(`⚠️ ${card.name} already switched battle position this turn.`);
+        return false;
+      }
+      if (G.phase === 'MAIN2' && card.attackedThisTurn) {
+        addLog(`⚠️ ${card.name} attacked during Battle Phase and cannot switch position in Main Phase 2.`);
+        return false;
+      }
+      card.position = card.position === 'VERTICAL' ? 'HORIZONTAL' : 'VERTICAL';
+      card.switchedPosThisTurn = true;
+      addLog(`🔄 Switched ${card.name} to ${card.position === 'VERTICAL' ? 'Attack (Vertical)' : 'Defense (Horizontal)'} Position.`);
+      rebuild3DBoard();
+      syncUI();
+      return true;
+    }
+
+    // Turn & Phase Transitions (Section 8 Turn Structure)
+    function startTurn(playerKey, isFirstTurnOfMatch = false) {
+      if (G.gameOver) return;
+      G.activePlayer = playerKey;
+      G.pendingSummon = null;
+      G.pendingAttackSlot = null;
+      G.selectedSource = null;
+
+      // 1. Cycle & Start Phase: Flip Day <-> Night automatically every turn after Turn 1
+      if (!isFirstTurnOfMatch) {
+        G.turn += 1;
+        G.baseCycle = G.baseCycle === 'DAY' ? 'NIGHT' : 'DAY';
+      }
+      G.overrideCycle = null;
+
+      const p = G.players[playerKey];
+      p.summonedTypesThisTurn = { Attack: 0, Defense: 0, Support: 0 };
+      p.field.forEach(c => {
+        if (c) {
+          c.switchedPosThisTurn = false;
+          c.attackedThisTurn = false;
+          c.usedDayEffectThisTurn = false;
+          c.usedNightEffectThisTurn = false;
+          c.usedOnceProtection = false;
+          c.tempAtkMod = 0;
+          c.tempDefMod = 0;
+          c.overrideCycle = null;
+          c.bypassCooldownThisTurn = false;
+        }
+      });
+
+      addLog(`━━ TURN ${G.turn} (${playerKey === 'PLAYER' ? 'YOUR TURN' : 'AI RIVAL'}) · ${getGlobalCycle()} PHASE ━━`);
+
+      // 2. Draw Phase: Active player draws 1 card (0 cards remaining = immediate Deck-Out defeat)
+      if (!drawCard(playerKey, 1, true)) return;
+
+      // 3. Enter Main Phase 1
+      G.phase = 'MAIN1';
+      update3DCelestialCycle();
+      rebuild3DBoard();
+      syncUI();
+
+      if (playerKey === 'AI') {
+        setTimeout(runAITurn, 650);
+      }
+    }
+
+    function advancePhase() {
+      if (G.gameOver || G.activePlayer !== 'PLAYER') return;
+      G.pendingSummon = null;
+      G.pendingAttackSlot = null;
+
+      if (G.phase === 'MAIN1') {
+        G.phase = 'BATTLE';
+        // Check opponent SN-19 Eclipse Dread-Wall Night trigger at start of Battle Phase
+        const opp = G.players.AI;
+        const dreadWall = opp.field.find(c => c && c.id === 'SN-19' && isNightActiveFor(c));
+        if (dreadWall) {
+          const plrVert = G.players.PLAYER.field.find(c => c && c.position === 'VERTICAL');
+          if (plrVert) {
+            plrVert.position = 'HORIZONTAL';
+            addLog(`🌙 Rival Eclipse Dread-Wall switched ${plrVert.name} to Horizontal Defense at Battle start!`);
+          }
+        }
+        addLog(`⚔️ Entered Battle Phase. Select a Vertical (Attack) unit on the field to declare an attack.`);
+      } else if (G.phase === 'BATTLE') {
+        G.phase = 'MAIN2';
+        addLog(`🛠️ Entered Main Phase 2. Summon remaining card types or adjust battle positions.`);
+      } else if (G.phase === 'MAIN2') {
+        endTurn();
+        return;
+      }
+      rebuild3DBoard();
+      syncUI();
+    }
+
+    function endTurn() {
+      if (G.gameOver) return;
+      const p = G.players[G.activePlayer];
+      // 6. End Phase triggers: SN-12 Nocturne Gargoyle Day Effect (auto switch to Horizontal Defense)
+      p.field.forEach(c => {
+        if (c && c.id === 'SN-12' && isDayActiveFor(c) && c.position === 'VERTICAL') {
+          c.position = 'HORIZONTAL';
+          addLog(`☀️ Nocturne Gargoyle shifted to Horizontal Defense for End Phase.`);
+        }
+      });
+      G.overrideCycle = null;
+      const nextPlayer = G.activePlayer === 'PLAYER' ? 'AI' : 'PLAYER';
+      startTurn(nextPlayer, false);
+    }
+
+    // =========================================================================
+    // 4. TACTICAL AI OPPONENT CONTROLLER
+    // =========================================================================
+    function runAITurn() {
+      if (G.gameOver || G.activePlayer !== 'AI') return;
+      const ai = G.players.AI;
+      const plr = G.players.PLAYER;
+
+      // Step 1: Main Phase 1 — Try to summon Partner Card if eligible, then highest level cards
+      aiTrySummons();
+
+      // Activate any beneficial AI field effects
+      ai.field.forEach((c, idx) => {
+        if (c && (c.hasDayActive || c.hasNightActive)) {
+          activateFieldEffect('AI', idx, 'AUTO');
+        }
+      });
+
+      setTimeout(() => {
+        if (G.gameOver || G.activePlayer !== 'AI') return;
+        G.phase = 'BATTLE';
+        syncUI();
+
+        // Step 2: Battle Phase — Attack with eligible Vertical units (or SN-20 Aethelgard at Night)
+        ai.field.forEach((attacker, aIdx) => {
+          if (!attacker || G.gameOver) return;
+          const canAethelgardAttack = attacker.id === 'SN-20' && isNightActiveFor(attacker) && attacker.position === 'HORIZONTAL';
+          if (attacker.position !== 'VERTICAL' && !canAethelgardAttack) return;
+
+          const atkStats = getEffectiveStats(attacker);
+          const myPower = canAethelgardAttack ? atkStats.def : atkStats.atk;
+          const targets = getValidAttackTargets('AI', attacker);
+
+          if (targets.canDirect && targets.slots.length === 0) {
+            executeAttack('AI', aIdx, 'DIRECT');
+          } else if (targets.slots.length > 0) {
+            // Find best target that AI can beat (or must attack if SN-07 Solar Berserker during Day)
+            const mustAttack = attacker.id === 'SN-07' && isDayActiveFor(attacker);
+            let chosenSlot = null;
+            let bestGain = -99999;
+
+            for (const tSlot of targets.slots) {
+              const tCard = plr.field[tSlot];
+              if (!tCard) continue;
+              const tStats = getEffectiveStats(tCard, attacker);
+              const tVal = tCard.position === 'VERTICAL' ? tStats.atk : tStats.def;
+              const diff = myPower - tVal;
+              if (diff > bestGain) {
+                bestGain = diff;
+                chosenSlot = tSlot;
+              }
+            }
+
+            if (chosenSlot !== null && (bestGain >= 0 || mustAttack)) {
+              executeAttack('AI', aIdx, chosenSlot);
+            }
+          }
+        });
+
+        setTimeout(() => {
+          if (G.gameOver || G.activePlayer !== 'AI') return;
+          G.phase = 'MAIN2';
+          aiTrySummons();
+          syncUI();
+          setTimeout(() => {
+            if (!G.gameOver && G.activePlayer === 'AI') endTurn();
+          }, 500);
+        }, 650);
+      }, 650);
+    }
+
+    function aiTrySummons() {
+      const ai = G.players.AI;
+      // Check Partner Card summon first
+      if (ai.partnerInZone && ai.partner) {
+        const check = canSummonCard('AI', ai.partner);
+        if (check.ok) {
+          const sacs = check.eligibleSlots.slice(0, 3);
+          const pos = ai.partner.type === 'Defense' ? 'HORIZONTAL' : 'VERTICAL';
+          executeSummon('AI', ai.partner, 'PARTNER', -1, pos, sacs);
+        }
+      }
+
+      // Sort hand descending by level so AI climbs the Level 0 -> 1 -> 2 -> 3 pyramid
+      for (const targetLevel of [3, 2, 1, 0]) {
+        for (let i = ai.hand.length - 1; i >= 0; i--) {
+          const c = ai.hand[i];
+          if (!c || c.level !== targetLevel) continue;
+          const check = canSummonCard('AI', c);
+          if (check.ok) {
+            const sacs = check.eligibleSlots.slice(0, check.requiredCount);
+            const pos = (c.type === 'Defense' || c.baseDef > c.baseAtk + 200) ? 'HORIZONTAL' : 'VERTICAL';
+            executeSummon('AI', c, 'HAND', i, pos, sacs);
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. THREE.JS 3D BATTLEFIELD SCENE, CELESTIAL CYCLE & CARD MESHES
+    // =========================================================================
+    let scene, camera, renderer, raycaster, mouseNDC;
+    let boardGroup, cardsGroup, fxGroup, celestialGroup;
+    let ambientLight, dirLight, pointLight;
+    let sunMesh, moonRingMesh, starFieldPoints;
+    const activeAnimations = [];
+    const textureCache = new Map();
+    let cameraPresetIndex = 0;
+    const CAMERA_PRESETS = [
+      { pos: new THREE.Vector3(0, 12.2, 11.4), look: new THREE.Vector3(0, 0, -0.4), label: 'Commander View' },
+      { pos: new THREE.Vector3(0, 15.8, 4.2),  look: new THREE.Vector3(0, 0, -0.2), label: 'Tactical Top-Down' },
+      { pos: new THREE.Vector3(-6.2, 9.5, 10.5), look: new THREE.Vector3(0, 0, -0.3), label: 'Cinematics Angle' }
+    ];
+
+    // 3D World Coordinates for Unified 5-Slot Field + Partner + Deck + Underworld
+    const SLOT_X = [-4.4, -2.2, 0.0, 2.2, 4.4];
+    const PLAYER_Z = 2.45;
+    const AI_Z = -2.45;
+
+    function init3DScene() {
+      const canvas = document.getElementById('three-canvas');
+      const container = document.getElementById('canvas-container');
+      const w = container.clientWidth || 800;
+      const h = container.clientHeight || 500;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b1021);
+
+      camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 200);
+      camera.position.copy(CAMERA_PRESETS[0].pos);
+      camera.lookAt(CAMERA_PRESETS[0].look);
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(window.devicePixelRatio || 1);
+      renderer.setSize(w, h);
+
+      raycaster = new THREE.Raycaster();
+      mouseNDC = new THREE.Vector2();
+
+      // Lighting
+      ambientLight = new THREE.AmbientLight(0xfff4d8, 0.65);
+      dirLight = new THREE.DirectionalLight(0xffd27d, 0.95);
+      dirLight.position.set(6, 15, 8);
+      pointLight = new THREE.PointLight(0xffaa44, 0.85, 45);
+      pointLight.position.set(0, 5.5, -2.5);
+      scene.add(ambientLight);
+      scene.add(dirLight);
+      scene.add(pointLight);
+
+      boardGroup = new THREE.Group();
+      cardsGroup = new THREE.Group();
+      fxGroup = new THREE.Group();
+      celestialGroup = new THREE.Group();
+      scene.add(boardGroup);
+      scene.add(cardsGroup);
+      scene.add(fxGroup);
+      scene.add(celestialGroup);
+
+      build3DArenaGeometry();
+      build3DCelestialBodies();
+
+      window.addEventListener('resize', onWindowResize);
+      window.addEventListener('themechange', () => {
+        textureCache.clear();
+        rebuild3DBoard();
+      });
+      canvas.addEventListener('click', onCanvasClick);
+
+      requestAnimationFrame(animate3DLoop);
+    }
+
+    function build3DArenaGeometry() {
+      // Main obsidian tactical table base
+      const tableGeom = new THREE.BoxGeometry(17.6, 0.35, 10.6);
+      const tableMat = new THREE.MeshStandardMaterial({ color: 0x13192b });
+      const tableMesh = new THREE.Mesh(tableGeom, tableMat);
+      tableMesh.position.set(0, -0.25, 0);
+      boardGroup.add(tableMesh);
+
+      // Center Day/Night Equator Divider Line
+      const divGeom = new THREE.BoxGeometry(15.8, 0.04, 0.09);
+      const divMat = new THREE.MeshBasicMaterial({ color: 0xd4a338 });
+      const divMesh = new THREE.Mesh(divGeom, divMat);
+      divMesh.position.set(0, -0.05, 0);
+      boardGroup.add(divMesh);
+
+      // Create 5 Unified Field Slots for Player & AI
+      const createSlotPedestal = (x, z, colorHex, meta) => {
+        const frameGeom = new THREE.BoxGeometry(1.92, 0.08, 2.38);
+        const frameMat = new THREE.MeshStandardMaterial({ color: colorHex });
+        const frame = new THREE.Mesh(frameGeom, frameMat);
+        frame.position.set(x, -0.05, z);
+        frame.userData = meta;
+        boardGroup.add(frame);
+
+        const innerGeom = new THREE.BoxGeometry(1.76, 0.09, 2.22);
+        const innerMat = new THREE.MeshStandardMaterial({ color: 0x0b0f1c });
+        const inner = new THREE.Mesh(innerGeom, innerMat);
+        inner.position.set(x, -0.04, z);
+        inner.userData = meta;
+        boardGroup.add(inner);
+      };
+
+      for (let i = 0; i < 5; i++) {
+        createSlotPedestal(SLOT_X[i], PLAYER_Z, 0x2b4c7e, { type: 'SLOT', owner: 'PLAYER', slotIndex: i });
+        createSlotPedestal(SLOT_X[i], AI_Z, 0x6e2b42, { type: 'SLOT', owner: 'AI', slotIndex: i });
+      }
+
+      // Dedicated Partner Zones (Far Left), Main Deck Zones (Right), Underworld Zones (Far Right)
+      createSlotPedestal(-6.9, PLAYER_Z, 0xd4a338, { type: 'PARTNER_ZONE', owner: 'PLAYER' });
+      createSlotPedestal(-6.9, AI_Z, 0xd4a338, { type: 'PARTNER_ZONE', owner: 'AI' });
+
+      createSlotPedestal(6.7, PLAYER_Z + 0.5, 0x2d6a4f, { type: 'DECK_ZONE', owner: 'PLAYER' });
+      createSlotPedestal(6.7, AI_Z - 0.5, 0x2d6a4f, { type: 'DECK_ZONE', owner: 'AI' });
+
+      createSlotPedestal(6.7, PLAYER_Z - 1.55, 0x7209b7, { type: 'UW_ZONE', owner: 'PLAYER' });
+      createSlotPedestal(6.7, AI_Z + 1.55, 0x7209b7, { type: 'UW_ZONE', owner: 'AI' });
+    }
+
+    function build3DCelestialBodies() {
+      // 3D Celestial Sun / Eclipse Orb floating above far horizon
+      const orbGeom = new THREE.SphereGeometry(1.15, 22, 16);
+      const orbMat = new THREE.MeshBasicMaterial({ color: 0xffbe3d });
+      sunMesh = new THREE.Mesh(orbGeom, orbMat);
+      sunMesh.position.set(0, 4.1, -6.4);
+      celestialGroup.add(sunMesh);
+
+      // Orbital Astrolabe Ring around the Sun/Moon
+      const ringGeom = new THREE.RingGeometry(1.45, 1.72, 36);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xffdf7a, transparent: true, opacity: 0.7 });
+      moonRingMesh = new THREE.Mesh(ringGeom, ringMat);
+      moonRingMesh.position.set(0, 4.1, -6.4);
+      moonRingMesh.rotation.x = 0.55;
+      celestialGroup.add(moonRingMesh);
+
+      // 3D Starfield Particle Cloud
+      const starCount = 220;
+      const positions = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 42;
+        positions[i * 3 + 1] = Math.random() * 14 - 1;
+        positions[i * 3 + 2] = -7 - Math.random() * 18;
+      }
+      const starGeom = new THREE.BufferGeometry();
+      starGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      const starMat = new THREE.PointsMaterial({ color: 0xaaccff, size: 2.6, transparent: true, opacity: 0.75 });
+      starFieldPoints = new THREE.Points(starGeom, starMat);
+      celestialGroup.add(starFieldPoints);
+    }
+
+    function update3DCelestialCycle() {
+      if (!scene) return;
+      const cycle = getGlobalCycle();
+      if (cycle === 'DAY') {
+        scene.background.setHex(0x11192e);
+        ambientLight.color.setHex(0xfff1d0);
+        ambientLight.intensity = 0.75;
+        dirLight.color.setHex(0xffcf6e);
+        dirLight.intensity = 1.05;
+        pointLight.color.setHex(0xff9f38);
+        pointLight.intensity = 0.9;
+        sunMesh.material.color.setHex(0xffb733);
+        moonRingMesh.material.color.setHex(0xffe484);
+      } else {
+        scene.background.setHex(0x060913);
+        ambientLight.color.setHex(0x7c98d6);
+        ambientLight.intensity = 0.55;
+        dirLight.color.setHex(0x62b6ff);
+        dirLight.intensity = 0.85;
+        pointLight.color.setHex(0x38bdf8);
+        pointLight.intensity = 0.95;
+        sunMesh.material.color.setHex(0x38bdf8);
+        moonRingMesh.material.color.setHex(0x93c5fd);
+      }
+    }
+
+    // Procedural High-DPI CanvasTexture generator for 3D Cards
+    function createCardCanvasTexture(card, isSelected = false, isSacSelected = false) {
+      const stats = getEffectiveStats(card);
+      const dayOn = isDayActiveFor(card);
+      const nightOn = isNightActiveFor(card);
+      const sacReady = card.turnSummoned < G.turn || card.bypassCooldownThisTurn;
+      const cacheKey = `${card.id}_${stats.atk}_${stats.def}_${dayOn}_${nightOn}_${sacReady}_${isSelected}_${isSacSelected}_${card.position}`;
+      if (textureCache.has(cacheKey)) return textureCache.get(cacheKey);
+
+      const cvs = document.createElement('canvas');
+      cvs.width = 256;
+      cvs.height = 356;
+      const ctx = cvs.getContext('2d');
+
+      // Card Frame Background by Type
+      const frameColors = {
+        Attack: ['#3b1219', '#991b1b', '#f87171'],
+        Defense: ['#0f253e', '#1d4ed8', '#60a5fa'],
+        Support: ['#0d2e26', '#047857', '#34d399']
+      }[card.type] || ['#1e293b', '#475569', '#94a3b8'];
+
+      const grad = ctx.createLinearGradient(0, 0, 256, 356);
+      grad.addColorStop(0, frameColors[0]);
+      grad.addColorStop(1, '#090d16');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 356);
+
+      // Border highlight
+      ctx.lineWidth = isSelected || isSacSelected ? 10 : 6;
+      ctx.strokeStyle = isSacSelected ? '#f59e0b' : (isSelected ? '#38bdf8' : frameColors[2]);
+      ctx.strokeRect(4, 4, 248, 348);
+
+      // Header bar: ID + Level Stars
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(12, 12, 232, 34);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText(`${card.id} · LV${card.level}`, 20, 34);
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 16px sans-serif';
+      const stars = card.level === 0 ? '○' : '★'.repeat(card.level);
+      ctx.fillText(stars, 196, 34);
+
+      // Card Name
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillText(card.name.slice(0, 20), 16, 68);
+
+      // Procedural Celestial Artwork Box
+      const artGrad = ctx.createRadialGradient(128, 145, 10, 128, 145, 85);
+      if (card.type === 'Attack') {
+        artGrad.addColorStop(0, '#fbbf24');
+        artGrad.addColorStop(0.5, '#dc2626');
+        artGrad.addColorStop(1, '#1e1b4b');
+      } else if (card.type === 'Defense') {
+        artGrad.addColorStop(0, '#bae6fd');
+        artGrad.addColorStop(0.5, '#2563eb');
+        artGrad.addColorStop(1, '#0f172a');
+      } else {
+        artGrad.addColorStop(0, '#a7f3d0');
+        artGrad.addColorStop(0.5, '#059669');
+        artGrad.addColorStop(1, '#0f172a');
+      }
+      ctx.fillStyle = artGrad;
+      ctx.fillRect(18, 80, 220, 125);
+      ctx.strokeStyle = frameColors[2];
+      ctx.lineWidth = 2;
+      ctx.strokeRect(18, 80, 220, 125);
+
+      // Celestial geometric emblem inside artwork
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(128, 142, 36, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(128, 142, 22, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Active Cycle & Cooldown Badges
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
+      ctx.fillRect(18, 214, 220, 62);
+      ctx.font = 'bold 14px monospace';
+      ctx.fillStyle = dayOn ? '#fde047' : '#64748b';
+      ctx.fillText(`☀ DAY: ${dayOn ? 'ONLINE' : 'OFF'}`, 26, 236);
+      ctx.fillStyle = nightOn ? '#38bdf8' : '#64748b';
+      ctx.fillText(`🌙 NIGHT: ${nightOn ? 'ONLINE' : 'OFF'}`, 26, 256);
+
+      ctx.font = 'bold 12px monospace';
+      ctx.fillStyle = sacReady ? '#4ade80' : '#f97316';
+      ctx.fillText(sacReady ? 'SACRIFICE: READY' : 'SAC COOLDOWN (1T)', 26, 272);
+
+      // Bottom Combat Stats Bar (ATK / DEF)
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(14, 286, 228, 52);
+      ctx.strokeStyle = frameColors[2];
+      ctx.lineWidth = 2;
+      ctx.strokeRect(14, 286, 228, 52);
+
+      ctx.font = 'bold 21px monospace';
+      ctx.fillStyle = card.position === 'VERTICAL' ? '#f87171' : '#94a3b8';
+      ctx.fillText(`⚔${stats.atk}`, 22, 319);
+      ctx.fillStyle = card.position === 'HORIZONTAL' ? '#60a5fa' : '#94a3b8';
+      ctx.fillText(`🛡${stats.def}`, 136, 319);
+
+      const tex = new THREE.CanvasTexture(cvs);
+      textureCache.set(cacheKey, tex);
+      return tex;
+    }
+
+    function rebuild3DBoard() {
+      if (!cardsGroup) return;
+      while (cardsGroup.children.length > 0) {
+        cardsGroup.remove(cardsGroup.children[0]);
+      }
+
+      const renderFieldSide = (playerKey, zCoord) => {
+        const p = G.players[playerKey];
+        // 5 Unified Field Slots
+        for (let i = 0; i < 5; i++) {
+          const card = p.field[i];
+          if (!card) continue;
+          const isSelected = G.selectedSource && G.selectedSource.zone === 'FIELD' &&
+                             G.selectedSource.owner === playerKey && G.selectedSource.index === i;
+          const isSacSelected = G.pendingSummon && G.pendingSummon.selectedSlots.includes(i) && playerKey === 'PLAYER';
+
+          const tex = createCardCanvasTexture(card, isSelected, isSacSelected);
+          const geom = new THREE.BoxGeometry(1.56, 0.08, 2.08);
+          const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0xffffff });
+          const mesh = new THREE.Mesh(geom, mat);
+
+          mesh.position.set(SLOT_X[i], isSelected || isSacSelected ? 0.22 : 0.06, zCoord);
+          // Vertical (Attack) vs Horizontal (Defense) 3D rotation!
+          mesh.rotation.y = card.position === 'HORIZONTAL' ? Math.PI / 2 : 0;
+          mesh.userData = { type: 'CARD_FIELD', owner: playerKey, slotIndex: i, card };
+          cardsGroup.add(mesh);
+        }
+
+        // Dedicated Partner Zone (Face-up 3D Partner Card visible from Turn 1!)
+        if (p.partnerInZone && p.partner) {
+          const isSel = G.selectedSource && G.selectedSource.zone === 'PARTNER' && G.selectedSource.owner === playerKey;
+          const pTex = createCardCanvasTexture(p.partner, isSel, false);
+          const pGeom = new THREE.BoxGeometry(1.56, 0.1, 2.08);
+          const pMat = new THREE.MeshStandardMaterial({
+            map: pTex,
+            color: 0xffffff,
+            emissive: 0x332400,
+            emissiveIntensity: 0.4
+          });
+          const pMesh = new THREE.Mesh(pGeom, pMat);
+          pMesh.position.set(-6.9, 0.12, zCoord);
+          pMesh.userData = { type: 'PARTNER_CARD', owner: playerKey, card: p.partner };
+          cardsGroup.add(pMesh);
+        }
+
+        // 3D Main Deck Stack (height proportional to remaining cards; 0 = Deck-Out)
+        if (p.deck.length > 0) {
+          const stackH = Math.max(0.08, (p.deck.length / 40) * 0.75);
+          const dGeom = new THREE.BoxGeometry(1.42, stackH, 1.9);
+          const dMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f });
+          const dMesh = new THREE.Mesh(dGeom, dMat);
+          dMesh.position.set(6.7, stackH / 2, zCoord + (playerKey === 'PLAYER' ? 0.5 : -0.5));
+          dMesh.userData = { type: 'DECK_STACK', owner: playerKey };
+          cardsGroup.add(dMesh);
+        }
+
+        // 3D Underworld Zone Stack
+        if (p.underworld.length > 0) {
+          const topCard = p.underworld[p.underworld.length - 1];
+          const uwTex = createCardCanvasTexture(topCard, false, false);
+          const uwH = Math.min(0.6, 0.08 + p.underworld.length * 0.025);
+          const uwGeom = new THREE.BoxGeometry(1.42, uwH, 1.9);
+          const uwMat = new THREE.MeshStandardMaterial({ map: uwTex, color: 0xd8b4fe });
+          const uwMesh = new THREE.Mesh(uwGeom, uwMat);
+          uwMesh.position.set(6.7, uwH / 2, zCoord + (playerKey === 'PLAYER' ? -1.55 : 1.55));
+          uwMesh.userData = { type: 'UW_STACK', owner: playerKey };
+          cardsGroup.add(uwMesh);
+        }
+      };
+
+      renderFieldSide('PLAYER', PLAYER_Z);
+      renderFieldSide('AI', AI_Z);
+    }
+
+    function spawn3DSummonBurst(playerKey, slotIndex, cardType) {
+      if (!fxGroup) return;
+      const x = SLOT_X[slotIndex] || 0;
+      const z = playerKey === 'PLAYER' ? PLAYER_Z : AI_Z;
+      const colorHex = cardType === 'Attack' ? 0xf87171 : (cardType === 'Defense' ? 0x60a5fa : 0x34d399);
+
+      const ringGeom = new THREE.RingGeometry(0.4, 0.75, 24);
+      const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
+      const ring = new THREE.Mesh(ringGeom, ringMat);
+      ring.position.set(x, 0.15, z);
+      ring.rotation.x = -Math.PI / 2;
+      fxGroup.add(ring);
+
+      const start = performance.now();
+      activeAnimations.push((now) => {
+        const t = Math.min(1, (now - start) / 550);
+        const s = 1 + t * 2.2;
+        ring.scale.set(s, s, 1);
+        ring.material.opacity = 1 - t;
+        if (t >= 1) {
+          fxGroup.remove(ring);
+          return false;
+        }
+        return true;
+      });
+    }
+
+    function trigger3DAttackAnim(atkOwner, atkSlot, defOwner, defSlot) {
+      if (!fxGroup) return;
+      const startX = SLOT_X[atkSlot] || 0;
+      const startZ = atkOwner === 'PLAYER' ? PLAYER_Z : AI_Z;
+      const endX = SLOT_X[defSlot] !== undefined ? SLOT_X[defSlot] : 0;
+      const endZ = defOwner === 'PLAYER' ? PLAYER_Z : AI_Z;
+
+      const orbGeom = new THREE.SphereGeometry(0.28, 12, 10);
+      const orbMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+      const orb = new THREE.Mesh(orbGeom, orbMat);
+      orb.position.set(startX, 0.45, startZ);
+      fxGroup.add(orb);
+
+      const start = performance.now();
+      activeAnimations.push((now) => {
+        const t = Math.min(1, (now - start) / 380);
+        orb.position.x = startX + (endX - startX) * t;
+        orb.position.z = startZ + (endZ - startZ) * t;
+        orb.position.y = 0.35 + Math.sin(t * Math.PI) * 1.1;
+        if (t >= 1) {
+          fxGroup.remove(orb);
+          spawn3DSummonBurst(defOwner, defSlot, 'Attack');
+          return false;
+        }
+        return true;
+      });
+    }
+
+    function onCanvasClick(e) {
+      if (!renderer || !camera) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouseNDC, camera);
+      const hits = raycaster.intersectObjects([cardsGroup, boardGroup], true);
+      if (hits.length === 0) return;
+
+      const data = hits[0].object.userData;
+      if (!data) return;
+
+      if (data.type === 'UW_STACK' || data.type === 'UW_ZONE') {
+        openUnderworldModal(data.owner);
+        return;
+      }
+
+      if (data.type === 'PARTNER_CARD' || data.type === 'PARTNER_ZONE') {
+        const p = G.players[data.owner];
+        if (p.partner) {
+          G.selectedSource = { zone: 'PARTNER', owner: data.owner, index: -1, card: p.partner };
+          inspectCard(p.partner, `${data.owner === 'PLAYER' ? 'Your' : 'Rival'} Partner Zone (LV3)`);
+          rebuild3DBoard();
+          syncUI();
+        }
+        return;
+      }
+
+      if (data.type === 'CARD_FIELD' || data.type === 'SLOT') {
+        const owner = data.owner;
+        const idx = data.slotIndex;
+        const card = G.players[owner].field[idx];
+
+        // 1. If selecting sacrifices for a Level 1-3 summon:
+        if (G.pendingSummon && owner === 'PLAYER' && card) {
+          handleSacrificeSlotToggle(idx);
+          return;
+        }
+
+        // 2. If selecting an attack target during Battle Phase:
+        if (G.pendingAttackSlot !== null && owner === 'AI' && card) {
+          const attacker = G.players.PLAYER.field[G.pendingAttackSlot];
+          if (attacker) {
+            const valid = getValidAttackTargets('PLAYER', attacker);
+            if (valid.slots.includes(idx)) {
+              const atkSlot = G.pendingAttackSlot;
+              G.pendingAttackSlot = null;
+              executeAttack('PLAYER', atkSlot, idx);
+              return;
+            } else {
+              addLog(`⚠️ Cannot target ${card.name} due to active Taunt/Stealth effect!`);
+              return;
+            }
+          }
+        }
+
+        // 3. Normal field card inspection & action bar selection
+        if (card) {
+          G.selectedSource = { zone: 'FIELD', owner, index: idx, card };
+          const sacStatus = card.turnSummoned < G.turn ? 'Sacrifice Eligible' : 'Summoned This Turn (Cooldown)';
+          inspectCard(card, `${owner === 'PLAYER' ? 'Your' : 'Rival'} Field Slot #${idx + 1} · ${card.position} · ${sacStatus}`);
+          rebuild3DBoard();
+          syncUI();
+        }
+      }
+    }
+
+    function handleSacrificeSlotToggle(slotIndex) {
+      const ps = G.pendingSummon;
+      if (!ps) return;
+      const card = G.players.PLAYER.field[slotIndex];
+      if (!card || !isCardEligibleForSacrifice(card, ps.card)) {
+        addLog(`⚠️ ${card ? card.name : 'Slot'} is not an eligible Level ${ps.card.level - 1} sacrifice (or is on same-turn cooldown).`);
+        return;
+      }
+
+      const existingIdx = ps.selectedSlots.indexOf(slotIndex);
+      if (existingIdx !== -1) {
+        ps.selectedSlots.splice(existingIdx, 1);
+      } else {
+        ps.selectedSlots.push(slotIndex);
+      }
+
+      // Check total sacrifice weight
+      let weight = 0;
+      for (const sIdx of ps.selectedSlots) {
+        weight += getSacrificeWeight(G.players.PLAYER.field[sIdx], ps.card);
+      }
+
+      if (weight >= ps.requiredCount) {
+        const { card: sumCard, fromZone, handIndex, position, selectedSlots } = ps;
+        G.pendingSummon = null;
+        G.selectedSource = null;
+        executeSummon('PLAYER', sumCard, fromZone, handIndex, position, selectedSlots);
+      } else {
+        rebuild3DBoard();
+        syncUI();
+      }
+    }
+
+    function beginSummonFlow(card, fromZone, handIndex, position) {
+      if (G.activePlayer !== 'PLAYER' || (G.phase !== 'MAIN1' && G.phase !== 'MAIN2')) {
+        addLog(`⚠️ You can only summon during your Main Phase 1 or Main Phase 2.`);
+        return;
+      }
+      const check = canSummonCard('PLAYER', card);
+      if (!check.ok) {
+        addLog(`🚫 Cannot summon ${card.name}: ${check.reason}`);
+        return;
+      }
+
+      if (card.level === 0) {
+        G.selectedSource = null;
+        executeSummon('PLAYER', card, fromZone, handIndex, position, []);
+        return;
+      }
+
+      // Level 1-3: Prompt user to select required sacrifices on the 3D field (or auto-complete if exact number matches)
+      G.pendingSummon = {
+        card,
+        fromZone,
+        handIndex,
+        position,
+        requiredCount: check.requiredCount,
+        selectedSlots: []
+      };
+      addLog(`🎯 Select ${check.requiredCount} eligible Level ${card.level - 1} card(s) on your 3D field to sacrifice for ${card.name}.`);
+      rebuild3DBoard();
+      syncUI();
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById('canvas-container');
+      if (!container || !renderer || !camera) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    function animate3DLoop(now) {
+      requestAnimationFrame(animate3DLoop);
+      if (moonRingMesh) {
+        moonRingMesh.rotation.z = now * 0.0005;
+      }
+      if (starFieldPoints) {
+        starFieldPoints.rotation.y = now * 0.00005;
+      }
+      for (let i = activeAnimations.length - 1; i >= 0; i--) {
+        const keep = activeAnimations[i](now);
+        if (!keep) activeAnimations.splice(i, 1);
+      }
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
+    }
+
+    // =========================================================================
+    // 6. UI SYNCHRONIZATION, HAND DOCK & MODALS
+    // =========================================================================
+    function addLog(msg) {
+      const box = document.getElementById('battle-log');
+      if (!box) return;
+      const div = document.createElement('div');
+      div.className = 'py-0.5 border-b border-[var(--card-border)]/40 leading-snug';
+      div.textContent = msg;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function inspectCard(card, metaText = '') {
+      if (!card) return;
+      const stats = getEffectiveStats(card);
+      const dayOn = isDayActiveFor(card);
+      const nightOn = isNightActiveFor(card);
+
+      document.getElementById('insp-id').textContent = `${card.id} · LEVEL ${card.level}${card.isPartner ? ' · PARTNER' : ''}`;
+      document.getElementById('insp-type-badge').textContent = card.type.toUpperCase();
+      document.getElementById('insp-name').textContent = card.name;
+      document.getElementById('insp-atk').textContent = stats.atk;
+      document.getElementById('insp-def').textContent = stats.def;
+      document.getElementById('insp-sac-req').textContent = card.level === 0 ? 'No Sacrifice' : `Req: ${card.level}×LV${card.level - 1}`;
+
+      const metaEl = document.getElementById('insp-field-meta');
+      if (metaText) {
+        metaEl.textContent = metaText;
+        metaEl.classList.remove('hidden');
+      } else {
+        metaEl.classList.add('hidden');
+      }
+
+      const handBox = document.getElementById('insp-hand-box');
+      if (card.handText) {
+        document.getElementById('insp-hand-text').textContent = card.handText;
+        handBox.classList.remove('hidden');
+      } else {
+        handBox.classList.add('hidden');
+      }
+
+      document.getElementById('insp-day-text').textContent = card.dayText;
+      document.getElementById('insp-night-text').textContent = card.nightText;
+
+      const dayBox = document.getElementById('insp-day-box');
+      const nightBox = document.getElementById('insp-night-box');
+      document.getElementById('insp-day-state').textContent = dayOn ? 'ACTIVE NOW' : 'INACTIVE';
+      document.getElementById('insp-night-state').textContent = nightOn ? 'ACTIVE NOW' : 'INACTIVE';
+      dayBox.style.borderColor = dayOn ? 'var(--primary)' : 'var(--card-border)';
+      nightBox.style.borderColor = nightOn ? 'var(--primary)' : 'var(--card-border)';
+    }
+
+    function syncUI() {
+      const plr = G.players.PLAYER;
+      const ai = G.players.AI;
+      const cycle = getGlobalCycle();
+
+      // LP & Deck/UW Counters
+      document.getElementById('plr-lp').textContent = `${plr.lp} LP`;
+      document.getElementById('opp-lp').textContent = `${ai.lp} LP`;
+      document.getElementById('plr-deck-count').textContent = plr.deck.length;
+      document.getElementById('opp-deck-count').textContent = ai.deck.length;
+      document.getElementById('plr-uw-count').textContent = plr.underworld.length;
+      document.getElementById('opp-uw-count').textContent = ai.underworld.length;
+      document.getElementById('plr-hand-count').textContent = plr.hand.length;
+      document.getElementById('opp-hand-count').textContent = ai.hand.length;
+
+      const fieldCount = plr.field.filter(c => c !== null).length;
+      document.getElementById('plr-field-count').textContent = `${fieldCount}/5`;
+
+      // Cycle & Phase Header
+      document.getElementById('cycle-icon').textContent = cycle === 'DAY' ? '☀️' : '🌙';
+      document.getElementById('cycle-label').textContent = `${cycle} PHASE${G.overrideCycle ? ' (SHIFTED)' : ''}`;
+      document.getElementById('turn-counter').textContent = `T${G.turn}`;
+
+      const highlightPhase = (id, active) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.className = active
+          ? 'px-1.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold'
+          : 'px-1.5 py-0.5 rounded text-[var(--muted-foreground)]';
+      };
+      highlightPhase('phase-mp1', G.phase === 'MAIN1');
+      highlightPhase('phase-bp', G.phase === 'BATTLE');
+      highlightPhase('phase-mp2', G.phase === 'MAIN2');
+
+      // Per-Type Summon Quota
+      const maxSup = getMaxSummonsForType('PLAYER', 'Support');
+      const setQuota = (id, label, used, max) => {
+        const el = document.getElementById(id);
+        const rem = Math.max(0, max - used);
+        el.textContent = `${label} ${rem}/${max}`;
+        el.style.opacity = rem > 0 ? '1' : '0.45';
+      };
+      setQuota('quota-atk', 'ATK', plr.summonedTypesThisTurn.Attack, 1);
+      setQuota('quota-def', 'DEF', plr.summonedTypesThisTurn.Defense, 1);
+      setQuota('quota-sup', 'SUP', plr.summonedTypesThisTurn.Support, maxSup);
+
+      // Partner Cards Status
+      if (plr.partner) {
+        document.getElementById('plr-partner-name').textContent = plr.partner.name;
+        document.getElementById('plr-partner-stats').textContent = `${plr.partner.type.toUpperCase()} · ${plr.partner.baseAtk} ATK / ${plr.partner.baseDef} DEF`;
+        document.getElementById('plr-partner-status').textContent = plr.partnerInZone ? 'Partner Zone' : 'On Field';
+        const btnSumPartner = document.getElementById('btn-summon-partner');
+        const pCheck = plr.partnerInZone ? canSummonCard('PLAYER', plr.partner) : { ok: false };
+        btnSumPartner.disabled = !(G.activePlayer === 'PLAYER' && (G.phase === 'MAIN1' || G.phase === 'MAIN2') && plr.partnerInZone && pCheck.ok);
+      }
+      if (ai.partner) {
+        document.getElementById('opp-partner-name').textContent = ai.partner.name;
+        document.getElementById('opp-partner-stats').textContent = `${ai.partner.type.toUpperCase()} · ${ai.partner.baseAtk} ATK / ${ai.partner.baseDef} DEF`;
+        document.getElementById('opp-partner-status').textContent = ai.partnerInZone ? 'Partner Zone' : 'On Field';
+      }
+
+      // Eligible Sacrifices Summary
+      const r0 = plr.field.filter(c => c && c.level === 0 && (c.turnSummoned < G.turn || c.bypassCooldownThisTurn || (c.id === 'SN-13' && isNightActiveFor(c)))).length;
+      const r1 = plr.field.filter(c => c && c.level === 1 && c.turnSummoned < G.turn).length;
+      const r2 = plr.field.filter(c => c && c.level === 2 && c.turnSummoned < G.turn).reduce((acc, c) => acc + (c.doublePartnerSacrifice ? 2 : 1), 0);
+      document.getElementById('ready-sac-summary').textContent = `LV0: ${r0} · LV1: ${r1} · LV2: ${r2}`;
+
+      // Banner & Phase Button
+      const btnNextPhase = document.getElementById('btn-next-phase');
+      const btnEndTurn = document.getElementById('btn-end-turn');
+      const bTitle = document.getElementById('banner-title');
+      const bSub = document.getElementById('banner-sub');
+
+      if (G.activePlayer === 'AI') {
+        btnNextPhase.disabled = true;
+        btnEndTurn.disabled = true;
+        bTitle.textContent = `AI Rival Turn — ${cycle} Phase`;
+        bSub.textContent = 'Opponent is calculating board sacrifices and combat maneuvers...';
+      } else {
+        btnNextPhase.disabled = false;
+        btnEndTurn.disabled = false;
+        if (G.pendingSummon) {
+          bTitle.textContent = `Sacrifice Summon: ${G.pendingSummon.card.name} (LV${G.pendingSummon.card.level})`;
+          bSub.textContent = `Click ${G.pendingSummon.requiredCount} eligible Level ${G.pendingSummon.card.level - 1} card(s) on your 3D field (${G.pendingSummon.selectedSlots.length}/${G.pendingSummon.requiredCount} selected).`;
+        } else if (G.pendingAttackSlot !== null) {
+          const atkCard = plr.field[G.pendingAttackSlot];
+          bTitle.textContent = `Targeting Attack: ${atkCard ? atkCard.name : ''}`;
+          bSub.textContent = `Click an opponent 3D field card to attack, or use Direct Attack if available.`;
+        } else if (G.phase === 'MAIN1') {
+          btnNextPhase.textContent = 'Enter Battle Phase ⚔️';
+          bTitle.textContent = `Turn ${G.turn} (${cycle}) · Main Phase 1`;
+          bSub.textContent = 'Summon up to 1 Attack, 1 Defense, and 1 Support card, or activate Day/Night effects.';
+        } else if (G.phase === 'BATTLE') {
+          btnNextPhase.textContent = 'Enter Main Phase 2 🛠️';
+          bTitle.textContent = `Turn ${G.turn} (${cycle}) · Battle Phase`;
+          bSub.textContent = 'Click your Vertical (Attack) 3D cards on the field to declare attacks.';
+        } else if (G.phase === 'MAIN2') {
+          btnNextPhase.textContent = 'End Turn ⏭';
+          bTitle.textContent = `Turn ${G.turn} (${cycle}) · Main Phase 2`;
+          bSub.textContent = 'Deploy any remaining card types not summoned in Main Phase 1 or switch positions.';
+        }
+      }
+
+      renderHandDock();
+      renderActionBar();
+    }
+
+    function renderHandDock() {
+      const container = document.getElementById('hand-container');
+      container.innerHTML = '';
+      const plr = G.players.PLAYER;
+
+      plr.hand.forEach((card, idx) => {
+        const isSel = G.selectedSource && G.selectedSource.zone === 'HAND' && G.selectedSource.index === idx;
+        const check = canSummonCard('PLAYER', card);
+        const typeColor = card.type === 'Attack' ? 'border-red-500/60' : (card.type === 'Defense' ? 'border-blue-500/60' : 'border-emerald-500/60');
+
+        const el = document.createElement('div');
+        el.className = `hand-card shrink-0 w-36 h-24 rounded-lg bg-[var(--background)] border-2 ${isSel ? 'selected border-[var(--primary)]' : typeColor} p-2 flex flex-col justify-between cursor-pointer text-xs shadow-sm`;
+        el.innerHTML = `
+          <div class="flex items-center justify-between gap-1 font-mono">
+            <span class="font-bold">${card.id} · LV${card.level}</span>
+            <span class="px-1.5 py-0.2 rounded bg-[var(--card)] border border-[var(--card-border)] text-[10px]">${card.type.slice(0,3).toUpperCase()}</span>
+          </div>
+          <div class="font-bold truncate leading-tight" title="${card.name}">${card.name}</div>
+          <div class="flex items-center justify-between font-mono text-[11px] text-[var(--muted-foreground)]">
+            <span>⚔${card.baseAtk} / 🛡${card.baseDef}</span>
+            <span class="${check.ok ? 'text-[var(--success)] font-bold' : ''}">${card.hasHandTrigger ? '⚡' : ''}${check.ok ? '●' : ''}</span>
+          </div>
+        `;
+        el.addEventListener('click', () => {
+          G.pendingSummon = null;
+          G.pendingAttackSlot = null;
+          G.selectedSource = { zone: 'HAND', owner: 'PLAYER', index: idx, card };
+          inspectCard(card, `In Your Hand · ${check.ok ? 'Ready to Summon' : check.reason}`);
+          rebuild3DBoard();
+          syncUI();
+        });
+        container.appendChild(el);
+      });
+    }
+
+    function renderActionBar() {
+      const bar = document.getElementById('action-bar');
+      const titleEl = document.getElementById('action-card-title');
+      const hintEl = document.getElementById('action-card-hint');
+      const btnsEl = document.getElementById('action-buttons');
+      btnsEl.innerHTML = '';
+
+      if (G.activePlayer !== 'PLAYER') {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      // Case 1: Pending Sacrifice Selection
+      if (G.pendingSummon) {
+        bar.classList.remove('hidden');
+        titleEl.textContent = `Sacrifice Summoning: ${G.pendingSummon.card.name} (LV${G.pendingSummon.card.level})`;
+        hintEl.textContent = `Click ${G.pendingSummon.requiredCount} eligible Level ${G.pendingSummon.card.level - 1} card(s) on your 3D board.`;
+        const cancelBtn = createActionButton('Cancel Summon', 'bg-[var(--background)] border border-[var(--border)]', () => {
+          G.pendingSummon = null;
+          rebuild3DBoard();
+          syncUI();
+        });
+        btnsEl.appendChild(cancelBtn);
+        return;
+      }
+
+      // Case 2: Pending Attack Target Selection
+      if (G.pendingAttackSlot !== null) {
+        const attacker = G.players.PLAYER.field[G.pendingAttackSlot];
+        if (!attacker) {
+          G.pendingAttackSlot = null;
+          bar.classList.add('hidden');
+          return;
+        }
+        bar.classList.remove('hidden');
+        const valid = getValidAttackTargets('PLAYER', attacker);
+        titleEl.textContent = `Attacking with ${attacker.name}`;
+        hintEl.textContent = 'Select a target below or click an enemy 3D card on the board.';
+
+        if (valid.canDirect) {
+          btnsEl.appendChild(createActionButton('⚡ Direct Attack Opponent LP', 'bg-[var(--primary)] text-[var(--primary-foreground)] font-bold', () => {
+            const s = G.pendingAttackSlot;
+            G.pendingAttackSlot = null;
+            executeAttack('PLAYER', s, 'DIRECT');
+          }));
+        }
+        valid.slots.forEach(sIdx => {
+          const tCard = G.players.AI.field[sIdx];
+          if (tCard) {
+            const st = getEffectiveStats(tCard, attacker);
+            const statStr = tCard.position === 'VERTICAL' ? `${st.atk} ATK` : `${st.def} DEF`;
+            btnsEl.appendChild(createActionButton(`⚔️ Attack ${tCard.name} (${statStr})`, 'bg-[var(--primary)] text-[var(--primary-foreground)]', () => {
+              const s = G.pendingAttackSlot;
+              G.pendingAttackSlot = null;
+              executeAttack('PLAYER', s, sIdx);
+            }));
+          }
+        });
+        btnsEl.appendChild(createActionButton('Cancel', 'bg-[var(--background)] border border-[var(--border)]', () => {
+          G.pendingAttackSlot = null;
+          syncUI();
+        }));
+        return;
+      }
+
+      if (!G.selectedSource) {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      const { zone, owner, index, card } = G.selectedSource;
+      if (owner !== 'PLAYER') {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      titleEl.textContent = `${card.name} [LV${card.level} ${card.type}]`;
+
+      if (zone === 'HAND' || zone === 'PARTNER') {
+        const check = canSummonCard('PLAYER', card);
+        hintEl.textContent = check.ok ? 'Choose deployment orientation:' : check.reason;
+
+        if ((G.phase === 'MAIN1' || G.phase === 'MAIN2') && check.ok) {
+          btnsEl.appendChild(createActionButton('⚔️ Summon in Attack (Vertical)', 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold', () => {
+            beginSummonFlow(card, zone, index, 'VERTICAL');
+          }));
+          btnsEl.appendChild(createActionButton('🛡️ Summon in Defense (Horizontal)', 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] font-semibold', () => {
+            beginSummonFlow(card, zone, index, 'HORIZONTAL');
+          }));
+        }
+        if (zone === 'HAND' && card.hasHandTrigger && (G.phase === 'MAIN1' || G.phase === 'MAIN2')) {
+          btnsEl.appendChild(createActionButton('⚡ Activate Hand Trigger (Discard)', 'bg-[var(--background)] border border-[var(--primary)] font-semibold', () => {
+            activateHandTrigger('PLAYER', index);
+          }));
+        }
+      } else if (zone === 'FIELD') {
+        const sacReady = card.turnSummoned < G.turn || card.bypassCooldownThisTurn;
+        hintEl.textContent = `${card.position === 'VERTICAL' ? 'Attack Position (Vertical)' : 'Defense Position (Horizontal)'} · ${sacReady ? 'Sacrifice Eligible' : 'Summon Cooldown'}`;
+
+        if (G.phase === 'MAIN1' || G.phase === 'MAIN2') {
+          if (card.turnSummoned < G.turn && !card.switchedPosThisTurn && !(G.phase === 'MAIN2' && card.attackedThisTurn)) {
+            const targetPos = card.position === 'VERTICAL' ? 'Defense (Horizontal)' : 'Attack (Vertical)';
+            btnsEl.appendChild(createActionButton(`🔄 Switch to ${targetPos}`, 'bg-[var(--background)] border border-[var(--border)]', () => {
+              toggleCardPosition('PLAYER', index);
+            }));
+          }
+
+          if (isDayActiveFor(card) && card.hasDayActive && !card.usedDayEffectThisTurn) {
+            btnsEl.appendChild(createActionButton('☀️ Activate Day Effect', 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold', () => {
+              activateFieldEffect('PLAYER', index, 'DAY');
+            }));
+          }
+          if (isNightActiveFor(card) && card.hasNightActive && !card.usedNightEffectThisTurn) {
+            btnsEl.appendChild(createActionButton('🌙 Activate Night Effect', 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold', () => {
+              activateFieldEffect('PLAYER', index, 'NIGHT');
+            }));
+          }
+        }
+
+        if (G.phase === 'BATTLE') {
+          const canAethelgard = card.id === 'SN-20' && isNightActiveFor(card) && card.position === 'HORIZONTAL';
+          if ((card.position === 'VERTICAL' || canAethelgard) && !card.attackedThisTurn) {
+            btnsEl.appendChild(createActionButton('⚔️ Declare Attack', 'bg-[var(--primary)] text-[var(--primary-foreground)] font-bold', () => {
+              G.pendingAttackSlot = index;
+              syncUI();
+            }));
+          }
+          if (card.id === 'SN-05' && isNightActiveFor(card) && card.position === 'VERTICAL' && !card.usedNightEffectThisTurn) {
+            btnsEl.appendChild(createActionButton('🌙 Switch to Defense (Helion)', 'bg-[var(--background)] border border-[var(--border)]', () => {
+              activateFieldEffect('PLAYER', index, 'NIGHT');
+            }));
+          }
+        }
+      }
+
+      btnsEl.appendChild(createActionButton('✕', 'bg-[var(--background)] border border-[var(--border)]', () => {
+        G.selectedSource = null;
+        rebuild3DBoard();
+        syncUI();
+      }));
+    }
+
+    function createActionButton(label, cls, onClick) {
+      const b = document.createElement('button');
+      b.className = `px-2.5 py-1 rounded text-xs cursor-pointer hover:opacity-90 ${cls}`;
+      b.textContent = label;
+      b.addEventListener('click', onClick);
+      return b;
+    }
+
+    // =========================================================================
+    // 7. PRE-GAME SETUP, COIN FLIP & CODEX / UNDERWORLD MODALS
+    // =========================================================================
+    function initMatchFromSetup() {
+      G.turn = 1;
+      G.baseCycle = G.chosenStartCycle;
+      G.overrideCycle = null;
+      G.activePlayer = G.chosenTurnOrder === 'FIRST' ? 'PLAYER' : 'AI';
+      G.phase = 'MAIN1';
+      G.gameOver = false;
+      G.winner = null;
+      G.selectedSource = null;
+      G.pendingSummon = null;
+      G.pendingAttackSlot = null;
+
+      // Build Player Deck
+      const plrTemplate = STARTER_DECKS[G.selectedDeckKey];
+      const plrDeckIds = shuffle(plrTemplate.cards);
+      const plr = G.players.PLAYER;
+      plr.lp = 7000;
+      plr.deck = plrDeckIds.map(id => createCardInstance(id, 'PLAYER'));
+      plr.hand = [];
+      plr.field = [null, null, null, null, null];
+      plr.underworld = [];
+      plr.banished = [];
+      plr.partner = createCardInstance(G.selectedPartnerId, 'PLAYER');
+      plr.partner.isPartner = true;
+      plr.partnerInZone = true;
+      plr.summonedTypesThisTurn = { Attack: 0, Defense: 0, Support: 0 };
+
+      // Build AI Rival Deck (Opposite Starter Deck)
+      const aiDeckKey = G.selectedDeckKey === 'A' ? 'B' : 'A';
+      const aiTemplate = STARTER_DECKS[aiDeckKey];
+      const aiDeckIds = shuffle(aiTemplate.cards);
+      const ai = G.players.AI;
+      ai.lp = 7000;
+      ai.deck = aiDeckIds.map(id => createCardInstance(id, 'AI'));
+      ai.hand = [];
+      ai.field = [null, null, null, null, null];
+      ai.underworld = [];
+      ai.banished = [];
+      ai.partner = createCardInstance(aiTemplate.partner, 'AI');
+      ai.partner.isPartner = true;
+      ai.partnerInZone = true;
+      ai.summonedTypesThisTurn = { Attack: 0, Defense: 0, Support: 0 };
+
+      document.getElementById('battle-log').innerHTML = '';
+      addLog(`🌟 PRE-GAME REVEAL: You revealed Partner [${plr.partner.name}] vs Rival Partner [${ai.partner.name}]!`);
+      addLog(`🪙 Coin Flip: Match begins in ${G.baseCycle} Phase · ${G.activePlayer === 'PLAYER' ? 'You go First' : 'AI Rival goes First'}.`);
+
+      // Draw initial 5-card hands
+      drawCard('PLAYER', 5, false);
+      drawCard('AI', 5, false);
+
+      inspectCard(plr.partner, 'Revealed Face-Up in Your Partner Zone');
+      startTurn(G.activePlayer, true);
+    }
+
+    function openUnderworldModal(ownerKey) {
+      const p = G.players[ownerKey];
+      const modal = document.getElementById('modal-overlay');
+      const title = document.getElementById('modal-title');
+      const body = document.getElementById('modal-body');
+
+      title.textContent = `${ownerKey === 'PLAYER' ? 'Your' : 'AI Rival'} Underworld Zone (${p.underworld.length} Cards) · Banished: ${p.banished.length}`;
+      body.innerHTML = '';
+
+      if (p.underworld.length === 0) {
+        body.innerHTML = `<div class="p-4 text-center text-[var(--muted-foreground)]">No cards currently in this Underworld Zone.</div>`;
+      } else {
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-2.5';
+        p.underworld.forEach(c => {
+          const item = document.createElement('div');
+          item.className = 'p-2.5 rounded border border-[var(--card-border)] bg-[var(--background)] space-y-1';
+          item.innerHTML = `
+            <div class="flex items-center justify-between font-mono">
+              <span class="font-bold">${c.id} · ${c.name}</span>
+              <span>LV${c.level} ${c.type}</span>
+            </div>
+            <div class="font-mono text-[var(--muted-foreground)]">ATK ${c.baseAtk} / DEF ${c.baseDef}</div>
+            <div class="text-[var(--muted-foreground)]">☀️ ${c.dayText}</div>
+            <div class="text-[var(--muted-foreground)]">🌙 ${c.nightText}</div>
+          `;
+          grid.appendChild(item);
+        });
+        body.appendChild(grid);
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function openCodexModal() {
+      const modal = document.getElementById('modal-overlay');
+      const title = document.getElementById('modal-title');
+      const body = document.getElementById('modal-body');
+
+      title.textContent = 'Supernova GDD Rules & 35-Card Complete Catalog';
+      body.innerHTML = `
+        <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--card-border)] space-y-1.5">
+          <div class="font-bold text-sm">Core Supernova Rules Summary</div>
+          <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)]">
+            <li><strong>7,000 Life Points & Dual Win Conditions:</strong> Reduce opponent LP to 0, or force a <strong>Deck-Out</strong> (0 cards remaining in their 40–50 card Main Deck when required to draw).</li>
+            <li><strong>Dynamic Day / Night Cycle:</strong> Alternates automatically at the start of every turn. Only the matching Day or Night effect box on each card is active.</li>
+            <li><strong>Level 0–3 Sacrifice Progression & Next-Turn Cooldown:</strong> Level 0 requires 0 sacrifices; Level 1 requires 1×LV0; Level 2 requires 2×LV1; Level 3 requires 3×LV2. Cards <em>cannot be sacrificed on the same turn they are summoned</em> (except via SN-13 Chronos Gear-Wall or SN-24 Temporal Hourglass).</li>
+            <li><strong>Per-Type Summon Limit & Unified 5-Slot Field:</strong> Summon up to <strong>1 Attack</strong>, <strong>1 Defense</strong>, and <strong>1 Support</strong> card per turn across 5 unified slots. Support Hand-Trigger effects have no activation limit.</li>
+            <li><strong>Partner Card Zone:</strong> Revealed before Turn 1. Requires 3×LV2 sacrifices to summon, and returns face-up to the Partner Zone instead of the Underworld when destroyed.</li>
+          </ul>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2" id="codex-grid"></div>
+      `;
+      const grid = body.querySelector('#codex-grid');
+      Object.values(CARD_CATALOG).forEach(c => {
+        const cardEl = document.createElement('div');
+        cardEl.className = 'p-2.5 rounded border border-[var(--card-border)] bg-[var(--background)] space-y-1';
+        cardEl.innerHTML = `
+          <div class="flex items-center justify-between font-mono">
+            <span class="font-bold">${c.id} · ${c.name}</span>
+            <span class="px-1.5 py-0.2 rounded bg-[var(--card)] border border-[var(--card-border)]">LV${c.level} ${c.type}</span>
+          </div>
+          <div class="font-mono text-[var(--muted-foreground)]">⚔ ${c.atk} ATK / 🛡 ${c.def} DEF ${c.isPartnerEligible ? '· ⭐ Partner-Eligible' : ''}</div>
+          ${c.handText ? `<div class="text-[var(--foreground)]">⚡ <strong>Hand:</strong> ${c.handText}</div>` : ''}
+          <div class="text-[var(--muted-foreground)]">☀️ <strong>Day:</strong> ${c.dayText}</div>
+          <div class="text-[var(--muted-foreground)]">🌙 <strong>Night:</strong> ${c.nightText}</div>
+        `;
+        grid.appendChild(cardEl);
+      });
+      modal.classList.remove('hidden');
+    }
+
+    function showVictoryModal() {
+      const modal = document.getElementById('modal-overlay');
+      const title = document.getElementById('modal-title');
+      const body = document.getElementById('modal-body');
+      title.textContent = G.winner === 'PLAYER' ? '🏆 CELESTIAL VICTORY!' : '🌑 DEFEAT';
+      body.innerHTML = `
+        <div class="p-5 text-center space-y-3">
+          <div class="text-lg font-bold">${G.winReason}</div>
+          <div class="font-mono text-[var(--muted-foreground)]">
+            Final Turn: T${G.turn} (${getGlobalCycle()}) · Your LP: ${G.players.PLAYER.lp} · Rival LP: ${G.players.AI.lp}
+          </div>
+          <button id="btn-rematch-modal" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">
+            Play Another Match
+          </button>
+        </div>
+      `;
+      body.querySelector('#btn-rematch-modal').addEventListener('click', () => {
+        modal.classList.add('hidden');
+        document.getElementById('modal-setup').classList.remove('hidden');
+      });
+      modal.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 8. EVENT BINDINGS & STARTUP
+    // =========================================================================
+    function bindEvents() {
+      const deckABtn = document.getElementById('select-deck-a');
+      const deckBBtn = document.getElementById('select-deck-b');
+      const partnerSelect = document.getElementById('partner-select');
+
+      deckABtn.addEventListener('click', () => {
+        G.selectedDeckKey = 'A';
+        G.selectedPartnerId = 'SN-10';
+        partnerSelect.value = 'SN-10';
+        deckABtn.className = 'text-left p-3 rounded-lg border-2 border-[var(--primary)] bg-[var(--background)] cursor-pointer space-y-1.5';
+        deckBBtn.className = 'text-left p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] cursor-pointer space-y-1.5';
+      });
+
+      deckBBtn.addEventListener('click', () => {
+        G.selectedDeckKey = 'B';
+        G.selectedPartnerId = 'SN-20';
+        partnerSelect.value = 'SN-20';
+        deckBBtn.className = 'text-left p-3 rounded-lg border-2 border-[var(--primary)] bg-[var(--background)] cursor-pointer space-y-1.5';
+        deckABtn.className = 'text-left p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] cursor-pointer space-y-1.5';
+      });
+
+      partnerSelect.addEventListener('change', (e) => {
+        G.selectedPartnerId = e.target.value;
+      });
+
+      document.getElementById('btn-flip-coin').addEventListener('click', () => {
+        const won = Math.random() < 0.75; // Player-friendly coin flip or AI decision
+        G.coinWinner = won ? 'PLAYER' : 'AI';
+        const choicesDiv = document.getElementById('coin-winner-choices');
+        const banner = document.getElementById('coin-result-banner');
+        choicesDiv.classList.remove('hidden');
+
+        if (won) {
+          banner.textContent = '🪙 Heads! You won the coin toss — choose Turn 1 Celestial State & Turn Order:';
+        } else {
+          G.chosenStartCycle = G.selectedDeckKey === 'A' ? 'NIGHT' : 'DAY';
+          G.chosenTurnOrder = 'SECOND';
+          banner.textContent = `🪙 Tails! AI Rival won the coin toss and chose ${G.chosenStartCycle} Phase (You go Second). You may override below or launch:`;
+        }
+      });
+
+      const btnDay = document.getElementById('choose-day');
+      const btnNight = document.getElementById('choose-night');
+      btnDay.addEventListener('click', () => {
+        G.chosenStartCycle = 'DAY';
+        btnDay.className = 'flex-1 py-1.5 px-2 rounded border-2 border-[var(--primary)] bg-[var(--card)] font-bold cursor-pointer';
+        btnNight.className = 'flex-1 py-1.5 px-2 rounded border border-[var(--border)] bg-[var(--card)] font-bold cursor-pointer';
+      });
+      btnNight.addEventListener('click', () => {
+        G.chosenStartCycle = 'NIGHT';
+        btnNight.className = 'flex-1 py-1.5 px-2 rounded border-2 border-[var(--primary)] bg-[var(--card)] font-bold cursor-pointer';
+        btnDay.className = 'flex-1 py-1.5 px-2 rounded border border-[var(--border)] bg-[var(--card)] font-bold cursor-pointer';
+      });
+
+      const btnFirst = document.getElementById('choose-first');
+      const btnSecond = document.getElementById('choose-second');
+      btnFirst.addEventListener('click', () => {
+        G.chosenTurnOrder = 'FIRST';
+        btnFirst.className = 'flex-1 py-1.5 px-2 rounded border-2 border-[var(--primary)] bg-[var(--card)] font-bold cursor-pointer';
+        btnSecond.className = 'flex-1 py-1.5 px-2 rounded border border-[var(--border)] bg-[var(--card)] font-bold cursor-pointer';
+      });
+      btnSecond.addEventListener('click', () => {
+        G.chosenTurnOrder = 'SECOND';
+        btnSecond.className = 'flex-1 py-1.5 px-2 rounded border-2 border-[var(--primary)] bg-[var(--card)] font-bold cursor-pointer';
+        btnFirst.className = 'flex-1 py-1.5 px-2 rounded border border-[var(--border)] bg-[var(--card)] font-bold cursor-pointer';
+      });
+
+      document.getElementById('btn-launch-match').addEventListener('click', () => {
+        document.getElementById('modal-setup').classList.add('hidden');
+        initMatchFromSetup();
+      });
+
+      document.getElementById('btn-next-phase').addEventListener('click', advancePhase);
+      document.getElementById('btn-end-turn').addEventListener('click', () => {
+        if (G.activePlayer === 'PLAYER' && !G.gameOver) endTurn();
+      });
+
+      document.getElementById('btn-summon-partner').addEventListener('click', () => {
+        const p = G.players.PLAYER;
+        if (p.partnerInZone && p.partner) {
+          G.selectedSource = { zone: 'PARTNER', owner: 'PLAYER', index: -1, card: p.partner };
+          const pos = p.partner.type === 'Defense' ? 'HORIZONTAL' : 'VERTICAL';
+          beginSummonFlow(p.partner, 'PARTNER', -1, pos);
+        }
+      });
+
+      document.getElementById('btn-inspect-plr-partner').addEventListener('click', () => {
+        const p = G.players.PLAYER;
+        if (p.partner) {
+          G.selectedSource = { zone: 'PARTNER', owner: 'PLAYER', index: -1, card: p.partner };
+          inspectCard(p.partner, 'Your Level 3 Partner Card');
+          syncUI();
+        }
+      });
+
+      document.getElementById('btn-inspect-opp-partner').addEventListener('click', () => {
+        const ai = G.players.AI;
+        if (ai.partner) {
+          inspectCard(ai.partner, 'Rival Revealed Level 3 Partner Card');
+        }
+      });
+
+      document.getElementById('btn-plr-uw').addEventListener('click', () => openUnderworldModal('PLAYER'));
+      document.getElementById('btn-opp-uw').addEventListener('click', () => openUnderworldModal('AI'));
+      document.getElementById('btn-catalog').addEventListener('click', openCodexModal);
+      document.getElementById('btn-new-game').addEventListener('click', () => {
+        document.getElementById('modal-setup').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-modal').addEventListener('click', () => {
+        document.getElementById('modal-overlay').classList.add('hidden');
+      });
+
+      document.getElementById('btn-cam-toggle').addEventListener('click', () => {
+        cameraPresetIndex = (cameraPresetIndex + 1) % CAMERA_PRESETS.length;
+        const preset = CAMERA_PRESETS[cameraPresetIndex];
+        camera.position.copy(preset.pos);
+        camera.lookAt(preset.look);
+        addLog(`🎥 Camera switched to: ${preset.label}`);
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      init3DScene();
+      bindEvents();
+      initMatchFromSetup();
+    });
+  </script>
+</body>
+</html>
