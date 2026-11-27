@@ -1,13 +1,14 @@
 {
-  "name": "antigravity",
+  "name": "supernova-3d-tcg",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
+  "description": "Supernova — 3D Strategic Celestial Trading Card Game built with Three.js",
+  "main": "server.js",
   "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "serve": "node server.js"
+  },
   "dependencies": {
     "three": "^0.187.0"
   }
