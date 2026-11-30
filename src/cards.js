@@ -203,6 +203,31 @@ export const CARD_CATALOG = {
     dayText: 'Gains +500 ATK for each Attack-type card in your Underworld Zone. Once per turn, destroy 1 opponent card on the field.',
     nightText: 'Immune to opponent Support card effects. When dealing battle damage to opponent, banish the top 2 cards of their deck.',
     hasDayActive: true
+  },
+  // MYTHIC CREATURE PARTNER CARDS (SN-31 to SN-33)
+  'SN-31': {
+    id: 'SN-31', name: 'Sol-Phoenix, Sovereign of Ash & Dawn', level: 3, type: 'Attack', atk: 3400, def: 1900,
+    isPartnerEligible: true, mythicCreature: 'Celestial Phoenix', auraStyle: 'phoenix',
+    artUrl: './assets/partner_sol_phoenix.jpg',
+    dayText: 'Once per turn, deal 700 Solar Burn damage to opponent LP and grant all friendly Attack-type cards +300 ATK until End Phase. If destroyed during Day, revive 1 Level 1 or Level 2 card from your Underworld Zone.',
+    nightText: 'Gains +400 ATK for each card in your Underworld Zone (max +1,200 ATK). When this card destroys an opponent card in battle, return 1 Level 0 or Level 1 card from your Underworld Zone to your hand.',
+    hasDayActive: true
+  },
+  'SN-32': {
+    id: 'SN-32', name: 'Astral Leviathan, Abyssal Serpent', level: 3, type: 'Defense', atk: 1800, def: 3800,
+    isPartnerEligible: true, mythicCreature: 'Cosmic Leviathan', auraStyle: 'leviathan',
+    artUrl: './assets/partner_astral_leviathan.jpg',
+    dayText: 'Opponent Attack-type cards lose 400 ATK during battle. Once per turn, switch up to 2 opponent Vertical (Attack) Position cards to Horizontal (Defense) Position.',
+    nightText: 'Whenever an opponent card attacks this Horizontal (Defense) card and takes counter-damage, mill top 3 cards of opponent deck to Underworld. Once per turn, draw 1 card and gain 400 LP.',
+    hasDayActive: true, hasNightActive: true
+  },
+  'SN-33': {
+    id: 'SN-33', name: 'Eclipse Kitsune, Nine-Tailed Weaver', level: 3, type: 'Support', atk: 2500, def: 2600,
+    isPartnerEligible: true, mythicCreature: 'Celestial Kitsune', auraStyle: 'kitsune',
+    artUrl: './assets/partner_eclipse_kitsune.jpg',
+    dayText: 'Friendly Support-type cards gain +500 ATK. Once per turn, summon 1 Level 0 or Level 1 card from your Underworld Zone onto an open slot (may be sacrificed this turn, bypassing cooldown).',
+    nightText: 'Once per turn, switch the global Day/Night cycle until End Phase and banish the top 2 cards of your opponent deck.',
+    hasDayActive: true, hasNightActive: true
   }
 };
 

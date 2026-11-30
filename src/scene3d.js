@@ -10,6 +10,8 @@ export class SupernovaScene3D {
     this.container = container;
     this.callbacks = callbacks;
     this.textureCache = new Map();
+    this.artImages = new Map();
+    this.mythicAuraGroups = [];
     this.activeAnimations = [];
     this.cameraPresetIndex = 0;
     this.presets = [
@@ -166,8 +168,30 @@ export class SupernovaScene3D {
     return preset.label;
   }
 
+  ensureArtLoaded(card) {
+    if (!card || !card.artUrl) return null;
+    if (this.artImages.has(card.id)) {
+      const entry = this.artImages.get(card.id);
+      return entry.loaded ? entry.img : null;
+    }
+    const img = new Image();
+    const entry = { img, loaded: false };
+    this.artImages.set(card.id, entry);
+    img.onload = () => {
+      entry.loaded = true;
+      this.textureCache.clear();
+      if (this._lastBoardState) {
+        this.rebuildBoard(this._lastBoardState.G, this._lastBoardState.helpers);
+      }
+    };
+    img.src = card.artUrl;
+    return null;
+  }
+
   createCardTexture(card, stats, dayOn, nightOn, sacReady, isSelected, isSacSelected) {
-    const cacheKey = `${card.id}_${stats.atk}_${stats.def}_${dayOn}_${nightOn}_${sacReady}_${isSelected}_${isSacSelected}_${card.position}`;
+    const artImg = this.ensureArtLoaded(card);
+    const hasArt = !!artImg;
+    const cacheKey = `${card.id}_${stats.atk}_${stats.def}_${dayOn}_${nightOn}_${sacReady}_${isSelected}_${isSacSelected}_${card.position}_${hasArt}`;
     if (this.textureCache.has(cacheKey)) return this.textureCache.get(cacheKey);
 
     const cvs = document.createElement('canvas');
@@ -175,11 +199,14 @@ export class SupernovaScene3D {
     cvs.height = 356;
     const ctx = cvs.getContext('2d');
 
-    const frameColors = {
-      Attack: ['#3b1219', '#991b1b', '#f87171'],
-      Defense: ['#0f253e', '#1d4ed8', '#60a5fa'],
-      Support: ['#0d2e26', '#047857', '#34d399']
-    }[card.type] || ['#1e293b', '#475569', '#94a3b8'];
+    const isMythic = !!card.mythicCreature;
+    const frameColors = isMythic
+      ? ['#2d1b06', '#b45309', '#fbbf24']
+      : ({
+          Attack: ['#3b1219', '#991b1b', '#f87171'],
+          Defense: ['#0f253e', '#1d4ed8', '#60a5fa'],
+          Support: ['#0d2e26', '#047857', '#34d399']
+        }[card.type] || ['#1e293b', '#475569', '#94a3b8']);
 
     const grad = ctx.createLinearGradient(0, 0, 256, 356);
     grad.addColorStop(0, frameColors[0]);
@@ -187,49 +214,62 @@ export class SupernovaScene3D {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 356);
 
-    ctx.lineWidth = isSelected || isSacSelected ? 10 : 6;
+    ctx.lineWidth = isSelected || isSacSelected ? 10 : (isMythic ? 8 : 6);
     ctx.strokeStyle = isSacSelected ? '#f59e0b' : (isSelected ? '#38bdf8' : frameColors[2]);
     ctx.strokeRect(4, 4, 248, 348);
 
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillStyle = 'rgba(0,0,0,0.62)';
     ctx.fillRect(12, 12, 232, 34);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText(`${card.id} · LV${card.level}`, 20, 34);
+    ctx.fillStyle = isMythic ? '#fde047' : '#ffffff';
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(`${card.id} · LV${card.level}${isMythic ? ' MYTHIC' : ''}`, 18, 34);
 
     ctx.fillStyle = '#fbbf24';
     ctx.font = 'bold 16px sans-serif';
     ctx.fillText(card.level === 0 ? '○' : '★'.repeat(card.level), 196, 34);
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 17px sans-serif';
-    ctx.fillText(card.name.slice(0, 20), 16, 68);
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText(card.name.slice(0, 22), 16, 67);
 
-    const artGrad = ctx.createRadialGradient(128, 145, 10, 128, 145, 85);
-    if (card.type === 'Attack') {
-      artGrad.addColorStop(0, '#fbbf24');
-      artGrad.addColorStop(0.5, '#dc2626');
-      artGrad.addColorStop(1, '#1e1b4b');
-    } else if (card.type === 'Defense') {
-      artGrad.addColorStop(0, '#bae6fd');
-      artGrad.addColorStop(0.5, '#2563eb');
-      artGrad.addColorStop(1, '#0f172a');
+    // Artwork box
+    if (artImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(18, 78, 220, 130);
+      ctx.clip();
+      const aspect = artImg.width / artImg.height;
+      const boxW = 220, boxH = 130;
+      const drawW = boxW;
+      const drawH = drawW / aspect;
+      ctx.drawImage(artImg, 18, 78 - (drawH - boxH) * 0.25, drawW, drawH);
+      ctx.restore();
     } else {
-      artGrad.addColorStop(0, '#a7f3d0');
-      artGrad.addColorStop(0.5, '#059669');
-      artGrad.addColorStop(1, '#0f172a');
+      const artGrad = ctx.createRadialGradient(128, 145, 10, 128, 145, 85);
+      if (card.type === 'Attack') {
+        artGrad.addColorStop(0, '#fbbf24');
+        artGrad.addColorStop(0.5, '#dc2626');
+        artGrad.addColorStop(1, '#1e1b4b');
+      } else if (card.type === 'Defense') {
+        artGrad.addColorStop(0, '#bae6fd');
+        artGrad.addColorStop(0.5, '#2563eb');
+        artGrad.addColorStop(1, '#0f172a');
+      } else {
+        artGrad.addColorStop(0, '#a7f3d0');
+        artGrad.addColorStop(0.5, '#059669');
+        artGrad.addColorStop(1, '#0f172a');
+      }
+      ctx.fillStyle = artGrad;
+      ctx.fillRect(18, 78, 220, 130);
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(128, 142, 36, 0, Math.PI * 2);
+      ctx.stroke();
     }
-    ctx.fillStyle = artGrad;
-    ctx.fillRect(18, 80, 220, 125);
     ctx.strokeStyle = frameColors[2];
-    ctx.lineWidth = 2;
-    ctx.strokeRect(18, 80, 220, 125);
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(128, 142, 36, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.lineWidth = isMythic ? 3 : 2;
+    ctx.strokeRect(18, 78, 220, 130);
 
     ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
     ctx.fillRect(18, 214, 220, 62);
@@ -240,8 +280,8 @@ export class SupernovaScene3D {
     ctx.fillText(`🌙 NIGHT: ${nightOn ? 'ONLINE' : 'OFF'}`, 26, 256);
 
     ctx.font = 'bold 12px monospace';
-    ctx.fillStyle = sacReady ? '#4ade80' : '#f97316';
-    ctx.fillText(sacReady ? 'SACRIFICE: READY' : 'SAC COOLDOWN (1T)', 26, 272);
+    ctx.fillStyle = isMythic ? '#fde047' : (sacReady ? '#4ade80' : '#f97316');
+    ctx.fillText(isMythic ? `★ ${card.mythicCreature.toUpperCase()}` : (sacReady ? 'SACRIFICE: READY' : 'SAC COOLDOWN (1T)'), 26, 272);
 
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(14, 286, 228, 52);
@@ -260,7 +300,95 @@ export class SupernovaScene3D {
     return tex;
   }
 
+  createMythicPartnerAura(auraStyle, x, z) {
+    const group = new THREE.Group();
+    group.position.set(x, 0.45, z);
+    group.userData = { auraStyle };
+
+    if (auraStyle === 'phoenix') {
+      // Blazing solar crest + twin flame wing halos
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.65, 0.85, 28),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+      );
+      halo.rotation.x = -Math.PI / 2;
+      group.add(halo);
+
+      const leftWing = new THREE.Mesh(
+        new THREE.RingGeometry(0.35, 0.52, 20),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+      );
+      leftWing.position.set(-0.65, 0.35, 0);
+      leftWing.rotation.y = 0.55;
+      group.add(leftWing);
+
+      const rightWing = new THREE.Mesh(
+        new THREE.RingGeometry(0.35, 0.52, 20),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+      );
+      rightWing.position.set(0.65, 0.35, 0);
+      rightWing.rotation.y = -0.55;
+      group.add(rightWing);
+
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      core.position.set(0, 0.52, 0);
+      group.add(core);
+    } else if (auraStyle === 'leviathan') {
+      // Twin sapphire cosmic tide rings + 4 orbiting lunar rune crystals
+      const outerTide = new THREE.Mesh(
+        new THREE.RingGeometry(0.75, 0.92, 32),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+      );
+      outerTide.rotation.x = -Math.PI / 2 + 0.25;
+      group.add(outerTide);
+
+      const innerTide = new THREE.Mesh(
+        new THREE.RingGeometry(0.45, 0.58, 28),
+        new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+      );
+      innerTide.rotation.x = -Math.PI / 2 - 0.35;
+      innerTide.position.y = 0.28;
+      group.add(innerTide);
+
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const crystal = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xbae6fd })
+        );
+        crystal.position.set(Math.cos(a) * 0.82, 0.22, Math.sin(a) * 0.82);
+        group.add(crystal);
+      }
+    } else if (auraStyle === 'kitsune') {
+      // 9 glowing celestial tail-fire spirit orbs orbiting around an eclipse ring
+      const shrineRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.62, 0.72, 32),
+        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+      );
+      shrineRing.rotation.x = -Math.PI / 2;
+      group.add(shrineRing);
+
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        const orb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.095, 10, 8),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfde047 : 0x6ee7b7 })
+        );
+        orb.position.set(Math.cos(a) * 0.86, 0.26 + Math.sin(a * 3) * 0.14, Math.sin(a) * 0.86);
+        group.add(orb);
+      }
+    }
+
+    this.cardsGroup.add(group);
+    this.mythicAuraGroups.push(group);
+  }
+
   rebuildBoard(G, helpers) {
+    this._lastBoardState = { G, helpers };
+    this.mythicAuraGroups = [];
     while (this.cardsGroup.children.length > 0) {
       this.cardsGroup.remove(this.cardsGroup.children[0]);
     }
@@ -286,6 +414,10 @@ export class SupernovaScene3D {
         mesh.rotation.y = card.position === 'HORIZONTAL' ? Math.PI / 2 : 0;
         mesh.userData = { type: 'CARD_FIELD', owner: playerKey, slotIndex: i, card };
         this.cardsGroup.add(mesh);
+
+        if (card.auraStyle) {
+          this.createMythicPartnerAura(card.auraStyle, SLOT_X[i], zCoord);
+        }
       }
 
       if (p.partnerInZone && p.partner) {
@@ -298,6 +430,10 @@ export class SupernovaScene3D {
         pMesh.position.set(-6.9, 0.12, zCoord);
         pMesh.userData = { type: 'PARTNER_CARD', owner: playerKey, card: p.partner };
         this.cardsGroup.add(pMesh);
+
+        if (p.partner.auraStyle) {
+          this.createMythicPartnerAura(p.partner.auraStyle, -6.9, zCoord);
+        }
       }
 
       if (p.deck.length > 0) {
@@ -404,6 +540,10 @@ export class SupernovaScene3D {
   animate(now) {
     if (this.moonRingMesh) this.moonRingMesh.rotation.z = now * 0.0005;
     if (this.starFieldPoints) this.starFieldPoints.rotation.y = now * 0.00005;
+    for (const aura of this.mythicAuraGroups) {
+      aura.rotation.y = now * 0.0009;
+      aura.position.y = 0.44 + Math.sin(now * 0.0025) * 0.09;
+    }
     for (let i = this.activeAnimations.length - 1; i >= 0; i--) {
       if (!this.activeAnimations[i](now)) this.activeAnimations.splice(i, 1);
     }

@@ -18,6 +18,9 @@ export function createCardInstance(cardId, owner) {
     hasHandTrigger: !!proto.hasHandTrigger,
     hasDayActive: !!proto.hasDayActive,
     hasNightActive: !!proto.hasNightActive,
+    mythicCreature: proto.mythicCreature || null,
+    auraStyle: proto.auraStyle || null,
+    artUrl: proto.artUrl || null,
     isPartner: false,
     owner,
     position: 'VERTICAL',
@@ -56,7 +59,7 @@ export const G = {
   winner: null,
   winReason: '',
   selectedDeckKey: 'A',
-  selectedPartnerId: 'SN-10',
+  selectedPartnerId: 'SN-31',
   chosenStartCycle: 'DAY',
   chosenTurnOrder: 'FIRST',
   selectedSource: null,
@@ -135,7 +138,9 @@ export function getEffectiveStats(card, combatTarget = null) {
   if (card.id === 'SN-P1' && dayOn && G.phase === 'BATTLE') atk += 600;
   if (card.id === 'SN-P2' && nightOn) def += 400;
   if (card.id === 'SN-P5' && dayOn) atk += ownerObj.underworld.filter(c => c.type === 'Attack').length * 500;
+  if (card.id === 'SN-31' && nightOn) atk += Math.min(1200, ownerObj.underworld.length * 400);
 
+  const oppObj = G.players[card.owner === 'PLAYER' ? 'AI' : 'PLAYER'];
   for (const ally of ownerObj.field) {
     if (!ally) continue;
     if (ally.id === 'SN-22') {
@@ -145,6 +150,12 @@ export function getEffectiveStats(card, combatTarget = null) {
     if (ally.id === 'SN-16' && isNightActiveFor(ally) && card.type === 'Support') def += 600;
     if (ally.id === 'SN-P3' && isDayActiveFor(ally) && card.type === 'Attack') atk += 300;
     if (ally.id === 'SN-P4' && isNightActiveFor(ally) && card.type === 'Support') def += 500;
+    if (ally.id === 'SN-33' && isDayActiveFor(ally) && card.type === 'Support') atk += 500;
+  }
+
+  // SN-32 Astral Leviathan Day Effect: Opponent Attack-type cards lose 400 ATK during battle
+  if (card.type === 'Attack' && G.phase === 'BATTLE' && oppObj.field.some(c => c && c.id === 'SN-32' && isDayActiveFor(c))) {
+    atk = Math.max(0, atk - 400);
   }
 
   if (combatTarget && combatTarget.id === 'SN-14' && isDayActiveFor(combatTarget) && card.type === 'Attack') {
