@@ -394,6 +394,32 @@ def save_manifest(manifest: dict) -> None:
     manifest_path = MODELS_DIR / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
+    # Automatically mirror generated PBR textures, .glb models & res:// manifest into Godot 4 project
+    godot_dir = REPO_ROOT / "godot"
+    if godot_dir.exists():
+        g_pbr_dir = godot_dir / "assets" / "pbr"
+        g_models_dir = godot_dir / "assets" / "models"
+        g_pbr_dir.mkdir(parents=True, exist_ok=True)
+        g_models_dir.mkdir(parents=True, exist_ok=True)
+        for png in PBR_DIR.glob("*.png"):
+            shutil.copy2(png, g_pbr_dir / png.name)
+        for glb in MODELS_DIR.glob("*.glb"):
+            shutil.copy2(glb, g_models_dir / glb.name)
+        godot_manifest = {"models": {}, "pbr": {}}
+        for cid, m in manifest.get("models", {}).items():
+            url = m.get("modelUrl", "")
+            godot_manifest["models"][cid] = {
+                **m,
+                "modelPath": ("res://" + url.lstrip("./")) if url else "",
+            }
+        for cid, p in manifest.get("pbr", {}).items():
+            godot_manifest["pbr"][cid] = {
+                k: ("res://" + v.lstrip("./")) if isinstance(v, str) and v else ""
+                for k, v in p.items()
+            }
+        (g_models_dir / "manifest.json").write_text(json.dumps(godot_manifest, indent=2), encoding="utf-8")
+        print("  [Godot Sync] Mirrored PBR/GLB assets & manifest -> godot/assets/models/manifest.json")
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(

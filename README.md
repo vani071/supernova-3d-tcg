@@ -7,13 +7,22 @@ A 3D 1v1 competitive Trading Card Game built with **Three.js / WebGL** based on 
 ### Option 1: Zero-Install Single File (Instant Play)
 Simply double-click **`supernova-laptop.html`** (or **`index.html`**) to open it directly in Chrome, Safari, Edge, or Firefox.
 
-### Option 2: Run with the Local Node.js Server
+### Option 2: Run with the Local Node.js Server (Web Version)
 ```bash
 git clone https://github.com/vani071/supernova-3d-tcg.git
 cd supernova-3d-tcg
 npm start
 ```
 *(You can also run `npm run serve` or `node server.js`, then open `http://localhost:8080` in your browser.)*
+
+### Option 3: Open & Play in Godot 4 (Recommended for Desktop/Mobile + No-GPU Laptops)
+The full game has been converted to a native **Godot 4 (GL Compatibility)** project inside [`godot/`](./godot/) — optimized to run smoothly on laptops without a dedicated GPU!
+
+1. Download **Godot 4.3+** (Standard edition, free & open-source, ~100 MB) from [godotengine.org](https://godotengine.org/download/).
+2. Open Godot → click **Import** → select **`supernova-3d-tcg/godot/project.godot`** → **Import & Edit**.
+3. Press **`F5`** (Play) to launch the 3D Cosmic Arena!
+4. Any PBR maps or `.glb` models generated via `scripts/generate_3d_assets.py` are **automatically mirrored** into `godot/assets/` and loaded onto 3D cards at runtime.
+
 
 ---
 
