@@ -1,0 +1,20 @@
+{
+  "models": {},
+  "pbr": {
+    "SN-31": {
+      "normalMap": "./assets/pbr/SN-31_normal.png",
+      "roughnessMap": "./assets/pbr/SN-31_roughness.png",
+      "emissiveMap": "./assets/pbr/SN-31_emissive.png"
+    },
+    "SN-32": {
+      "normalMap": "./assets/pbr/SN-32_normal.png",
+      "roughnessMap": "./assets/pbr/SN-32_roughness.png",
+      "emissiveMap": "./assets/pbr/SN-32_emissive.png"
+    },
+    "SN-33": {
+      "normalMap": "./assets/pbr/SN-33_normal.png",
+      "roughnessMap": "./assets/pbr/SN-33_roughness.png",
+      "emissiveMap": "./assets/pbr/SN-33_emissive.png"
+    }
+  }
+}

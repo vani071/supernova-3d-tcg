@@ -1,4 +1,6 @@
 import * as THREE from '../node_modules/three/build/three.module.js';
+import { GLTFLoader } from '../node_modules/three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from '../node_modules/three/examples/jsm/loaders/DRACOLoader.js';
 
 export const SLOT_X = [-4.4, -2.2, 0.0, 2.2, 4.4];
 export const PLAYER_Z = 2.45;
@@ -11,8 +13,17 @@ export class SupernovaScene3D {
     this.callbacks = callbacks;
     this.textureCache = new Map();
     this.artImages = new Map();
+    this.pbrTexCache = new Map();
+    this.gltfCache = new Map();
+    this.assetManifest = { models: {}, pbr: {} };
     this.mythicAuraGroups = [];
+    this.floating3DModels = [];
     this.activeAnimations = [];
+    this.texLoader = new THREE.TextureLoader();
+    this.gltfLoader = new GLTFLoader();
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('../node_modules/three/examples/jsm/libs/draco/');
+    this.gltfLoader.setDRACOLoader(dracoLoader);
     this.cameraPresetIndex = 0;
     this.presets = [
       { pos: new THREE.Vector3(0, 12.2, 11.4), look: new THREE.Vector3(0, 0, -0.4), label: 'Commander View' },
@@ -20,6 +31,89 @@ export class SupernovaScene3D {
       { pos: new THREE.Vector3(-6.2, 9.5, 10.5), look: new THREE.Vector3(0, 0, -0.3), label: 'Cinematic Angle' }
     ];
     this.init();
+    this.loadAssetManifest();
+  }
+
+  async loadAssetManifest() {
+    try {
+      const res = await fetch('./assets/models/manifest.json');
+      if (!res.ok) return;
+      const data = await res.json();
+      this.assetManifest = { models: data.models || {}, pbr: data.pbr || {} };
+      if (this._lastBoardState) {
+        this.rebuildBoard(this._lastBoardState.G, this._lastBoardState.helpers);
+      }
+    } catch {
+      // Manifest is optional; silently continue with procedural cards & auras
+    }
+  }
+
+  applyPBRMapsToCardMaterial(mat, card) {
+    const pbr = this.assetManifest.pbr && this.assetManifest.pbr[card.id];
+    if (!pbr) return;
+    const getTex = (url) => {
+      if (!url) return null;
+      if (!this.pbrTexCache.has(url)) {
+        this.pbrTexCache.set(url, this.texLoader.load(url));
+      }
+      return this.pbrTexCache.get(url);
+    };
+    if (pbr.normalMap) {
+      mat.normalMap = getTex(pbr.normalMap);
+      mat.normalScale = new THREE.Vector2(0.55, 0.55);
+    }
+    if (pbr.roughnessMap) {
+      mat.roughnessMap = getTex(pbr.roughnessMap);
+      mat.metalness = card.mythicCreature ? 0.35 : 0.18;
+    }
+  }
+
+  attachCard3DModel(card, x, z, isPartnerZone = false) {
+    const info = this.assetManifest.models && this.assetManifest.models[card.id];
+    if (!info || !info.modelUrl) return;
+
+    const placeClone = (sceneTemplate) => {
+      const clone = sceneTemplate.clone(true);
+      const box = new THREE.Box3().setFromObject(clone);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const targetScale = (info.target_scale || 1.35) * (isPartnerZone ? 0.85 : 1.0);
+      const scaleFactor = targetScale / maxDim;
+      clone.scale.setScalar(scaleFactor);
+      clone.position.set(
+        x - center.x * scaleFactor,
+        (info.hover_height || 0.48) - box.min.y * scaleFactor,
+        z - center.z * scaleFactor
+      );
+      clone.userData = { baseY: clone.position.y, phase: x * 0.7 + z };
+      this.cardsGroup.add(clone);
+      this.floating3DModels.push(clone);
+    };
+
+    const cached = this.gltfCache.get(card.id);
+    if (cached && cached.scene) {
+      placeClone(cached.scene);
+      return;
+    }
+    if (cached === 'LOADING' || cached === 'FAILED') return;
+
+    this.gltfCache.set(card.id, 'LOADING');
+    this.gltfLoader.load(
+      info.modelUrl,
+      (gltf) => {
+        this.gltfCache.set(card.id, gltf);
+        if (this._lastBoardState) {
+          this.rebuildBoard(this._lastBoardState.G, this._lastBoardState.helpers);
+        }
+      },
+      undefined,
+      () => {
+        this.gltfCache.set(card.id, 'FAILED');
+      }
+    );
   }
 
   init() {
@@ -633,6 +727,7 @@ export class SupernovaScene3D {
   rebuildBoard(G, helpers) {
     this._lastBoardState = { G, helpers };
     this.mythicAuraGroups = [];
+    this.floating3DModels = [];
     while (this.cardsGroup.children.length > 0) {
       this.cardsGroup.remove(this.cardsGroup.children[0]);
     }
@@ -653,6 +748,7 @@ export class SupernovaScene3D {
         const tex = this.createCardTexture(card, stats, dayOn, nightOn, sacReady, isSelected, isSacSelected, true);
         const geom = new THREE.BoxGeometry(1.56, 0.08, 2.08);
         const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+        this.applyPBRMapsToCardMaterial(mat, card);
         const mesh = new THREE.Mesh(geom, mat);
         mesh.position.set(SLOT_X[i], isSelected || isSacSelected ? 0.22 : 0.06, zCoord);
         mesh.rotation.y = card.position === 'HORIZONTAL' ? Math.PI / 2 : 0;
@@ -669,11 +765,13 @@ export class SupernovaScene3D {
         );
         stancePad.rotation.y = card.position === 'HORIZONTAL' ? Math.PI / 2 : 0;
         stancePad.position.set(SLOT_X[i], 0.014, zCoord);
+        stancePad.userData = mesh.userData;
         this.cardsGroup.add(stancePad);
 
         if (card.auraStyle) {
           this.createMythicPartnerAura(card.auraStyle, SLOT_X[i], zCoord);
         }
+        this.attachCard3DModel(card, SLOT_X[i], zCoord, false);
       }
 
       if (p.partnerInZone && p.partner) {
@@ -682,6 +780,7 @@ export class SupernovaScene3D {
         const pTex = this.createCardTexture(p.partner, stats, helpers.isDayActiveFor(p.partner), helpers.isNightActiveFor(p.partner), true, isSel, false, false);
         const pGeom = new THREE.BoxGeometry(1.56, 0.1, 2.08);
         const pMat = new THREE.MeshStandardMaterial({ map: pTex, roughness: 0.3 });
+        this.applyPBRMapsToCardMaterial(pMat, p.partner);
         const pMesh = new THREE.Mesh(pGeom, pMat);
         pMesh.position.set(-6.9, 0.12, zCoord);
         pMesh.userData = { type: 'PARTNER_CARD', owner: playerKey, card: p.partner };
@@ -690,6 +789,7 @@ export class SupernovaScene3D {
         if (p.partner.auraStyle) {
           this.createMythicPartnerAura(p.partner.auraStyle, -6.9, zCoord);
         }
+        this.attachCard3DModel(p.partner, -6.9, zCoord, true);
       }
 
       if (p.deck.length > 0) {
@@ -840,6 +940,12 @@ export class SupernovaScene3D {
     for (const aura of this.mythicAuraGroups) {
       aura.rotation.y = now * 0.0009;
       aura.position.y = 0.44 + Math.sin(now * 0.0025) * 0.09;
+    }
+    for (const model of (this.floating3DModels || [])) {
+      model.rotation.y = now * 0.00065;
+      if (model.userData && model.userData.baseY !== undefined) {
+        model.position.y = model.userData.baseY + Math.sin(now * 0.0022 + (model.userData.phase || 0)) * 0.08;
+      }
     }
     for (let i = this.activeAnimations.length - 1; i >= 0; i--) {
       if (!this.activeAnimations[i](now)) this.activeAnimations.splice(i, 1);

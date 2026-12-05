@@ -35,3 +35,45 @@ npm start
   - Includes 3 Mythic Creature Partners with custom 3D battlefield auras: **`SN-31 Sol-Phoenix`**, **`SN-32 Astral Leviathan`**, and **`SN-33 Eclipse Kitsune`**, plus `SN-01`–`SN-30` and `SN-P1`–`SN-P5`.
   - **Starter Deck A:** *Solar Recursion* (`17 ATK / 11 DEF / 12 SUP`, 40 cards)
   - **Starter Deck B:** *Lunar Eclipse Control* (`11 ATK / 17 DEF / 12 SUP`, 40 cards)
+
+---
+
+## Zero-GPU 3D Models & PBR Textures Pipeline (Gemini + Open Source)
+
+Generate higher-detail **PBR maps** (Normal, Roughness, Emissive) and **3D `.glb` miniatures** from 2D card art on a laptop **without a dedicated GPU**:
+
+- **Gemini API (`GEMINI_API_KEY`):** Analyzes each card's 2D artwork and outputs clean 3D silhouette/material specs & scale metadata.
+- **CPU-Only PBR Generator (Pillow):** Synthesizes Normal, Roughness, and Emissive maps locally in ~2–3 seconds per card (no GPU or CUDA required). Pre-generated maps for `SN-31`, `SN-32`, and `SN-33` are included in [`assets/pbr/`](./assets/pbr/).
+- **Free Cloud Open-Source 2D → 3D (Hugging Face Spaces):** Offloads `.glb` mesh generation to open-source **Hunyuan3D-2** (`tencent/Hunyuan3D-2`) or **TRELLIS** (`JeffreyXiang/TRELLIS`) via `gradio_client` (zero local GPU required).
+- **WebGL Auto-Loader:** [`src/scene3d.js`](./src/scene3d.js) reads [`assets/models/manifest.json`](./assets/models/manifest.json) to automatically apply PBR maps to cards and float/animate generated `.glb` models above cards via `GLTFLoader` + `DRACOLoader`.
+
+### Windows PowerShell Setup & Usage
+
+1. **Install Python dependencies (lightweight, CPU-only):**
+   ```powershell
+   pip install -r scripts/requirements-3d.txt
+   ```
+
+2. **Generate PBR textures locally (100% offline, no API key needed):**
+   ```powershell
+   # Generate PBR maps for the 3 Mythic Partner cards
+   python scripts/generate_3d_assets.py --cards SN-31,SN-32,SN-33 --mode pbr
+
+   # Or generate PBR maps for all 38 cards
+   python scripts/generate_3d_assets.py --cards all --mode pbr
+   ```
+
+3. **Generate Gemini-guided PBR + 3D `.glb` models (Free Cloud GPU):**
+   ```powershell
+   $env:GEMINI_API_KEY="your-gemini-api-key"
+
+   # Uses Hunyuan3D-2 by default; --optimize compresses meshes with Draco + 512px WebP for smooth integrated-GPU playback
+   python scripts/generate_3d_assets.py --cards SN-31,SN-32,SN-33 --mode all --optimize
+   ```
+
+   **Useful options:**
+   - Switch 3D backend to Microsoft TRELLIS: `--space trellis`
+   - Avoid free-tier Hugging Face queue limits with a free HF token: `--hf-token hf_xxx`
+   - Skip Gemini vision analysis (run open-source 3D directly): `--skip-gemini`
+   - Optional Draco/WebP optimizer prerequisite (Node.js): `npm install -g @gltf-transform/cli`
+
