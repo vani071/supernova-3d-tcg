@@ -227,6 +227,9 @@
         </div>
       </div>
 
+      <!-- Floating Live Card Effect Activation Toast Stack -->
+      <div id="effect-toast-stack" class="pointer-events-none absolute inset-x-0 top-20 mx-auto max-w-md px-3 z-30 flex flex-col items-center gap-1.5"></div>
+
       <!-- Contextual Selected Card Action Bar (Floating above Hand Dock) -->
       <div id="action-bar" class="hidden absolute inset-x-0 bottom-2 mx-auto max-w-2xl px-3 z-20">
         <div class="bg-[var(--card)]/95 backdrop-blur border border-[var(--border)] rounded-lg p-2.5 shadow-lg flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1967,13 +1970,43 @@
       return false;
     }
 
+    // Floating Visual Card Effect Activation Toast (always visible over 3D arena)
+    function showEffectToast(title, detail, theme = 'DAY') {
+      const stack = document.getElementById('effect-toast-stack');
+      if (!stack) return;
+      const styles = {
+        DAY:   'border-amber-400/90 bg-slate-950/92 text-amber-200',
+        NIGHT: 'border-sky-400/90 bg-slate-950/92 text-sky-200',
+        HAND:  'border-emerald-400/90 bg-slate-950/92 text-emerald-200',
+        BURN:  'border-rose-500/90 bg-slate-950/92 text-rose-200',
+        DRAW:  'border-violet-400/90 bg-slate-950/92 text-violet-200',
+        WARN:  'border-orange-400/90 bg-slate-950/92 text-orange-200'
+      }[theme] || 'border-amber-400/90 bg-slate-950/92 text-amber-200';
+
+      const toast = document.createElement('div');
+      toast.className = `w-full px-3.5 py-2 rounded-lg border-2 shadow-xl backdrop-blur text-xs transition-all duration-300 ${styles}`;
+      toast.innerHTML = `<div class="font-bold tracking-wide">${title}</div><div class="text-slate-200 mt-0.5 leading-snug">${detail}</div>`;
+      stack.appendChild(toast);
+      while (stack.children.length > 3) {
+        stack.removeChild(stack.firstChild);
+      }
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        setTimeout(() => { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 320);
+      }, 3600);
+    }
+
     // v1.1 Damage-Trigger Momentum Draw: whenever a player takes LP damage (> 0) from an opponent's attack or effect,
     // they immediately draw 1 card for that attack/damage instance (unless LP dropped to 0 first).
     function inflictOpponentDamage(damagedPlayerKey, amount, sourceLabel) {
       if (amount <= 0 || G.gameOver) return;
       G.players[damagedPlayerKey].lp -= amount;
       if (checkLPVictory()) return;
-      addLog(`🃏 Damage Draw! ${damagedPlayerKey === 'PLAYER' ? 'You' : 'AI Rival'} drew 1 card from taking ${amount} LP damage (${sourceLabel})!`);
+      const who = damagedPlayerKey === 'PLAYER' ? 'You' : 'AI Rival';
+      const msg = `${who} drew 1 card from taking ${amount} LP damage (${sourceLabel})!`;
+      addLog(`🃏 Damage Draw! ${msg}`);
+      showEffectToast('🃏 DAMAGE-TRIGGER DRAW', msg, 'DRAW');
       drawCard(damagedPlayerKey, 1, false);
     }
 
@@ -2023,14 +2056,17 @@
       // Check SN-14 Mirror-Shard Guardian sacrifice draw
       if (mirrorShardTriggered) {
         addLog(`🌙 Mirror-Shard Guardian Night Effect: Drew 1 card on Level 1 sacrifice!`);
+        showEffectToast('🌙 Mirror-Shard Guardian (Night)', 'Drew 1 card from Level 1 sacrifice!', 'NIGHT');
         drawCard(playerKey, 1);
       }
 
       // Check SN-27 Rift-Weaver Conduit Day Effect (draw 1 on Sacrifice Summon)
       if (sacrificeSlots.length > 0) {
-        p.field.forEach(ally => {
+        p.field.forEach((ally, aIdx) => {
           if (ally && ally.id === 'SN-27' && isDayActiveFor(ally) && ally.uid !== card.uid) {
             addLog(`☀️ Rift-Weaver Conduit: Drew 1 card from Sacrifice Summon!`);
+            spawn3DEffectBurst(playerKey, aIdx, 0x34d399);
+            showEffectToast('☀️ Rift-Weaver Conduit (Day)', 'Drew 1 card from Sacrifice Summon!', 'DAY');
             drawCard(playerKey, 1);
           }
         });
@@ -2038,46 +2074,79 @@
 
       // On-Summon Effects
       if (card.id === 'SN-01' && isDayActiveFor(card)) {
-        // Look at top 2 cards, add 1 Level 1 card to hand
-        const top2 = p.deck.slice(-2);
-        const lv1 = top2.find(c => c.level === 1);
-        if (lv1) {
-          const idxInDeck = p.deck.indexOf(lv1);
-          p.deck.splice(idxInDeck, 1);
+        // Look at top 2 cards, add 1 Level 1 card to hand and place remaining on bottom of deck
+        const top2 = p.deck.splice(-Math.min(2, p.deck.length));
+        const lv1Idx = top2.findIndex(c => c.level === 1);
+        const names = top2.map(c => `${c.name} (LV${c.level})`).join(', ');
+        if (lv1Idx !== -1) {
+          const lv1 = top2.splice(lv1Idx, 1)[0];
           p.hand.push(lv1);
-          addLog(`☀️ Dawnblade Scout added ${lv1.name} (LV1) from top of deck to hand!`);
+          if (top2.length > 0) p.deck.unshift(...top2);
+          const msg = `Revealed [${names}] → Added ${lv1.name} (LV1) to hand!`;
+          addLog(`☀️ Dawnblade Scout (Day): ${msg}`);
+          spawn3DEffectBurst(playerKey, targetSlot, 0xfbbf24);
+          showEffectToast('☀️ Dawnblade Scout · On-Summon Effect', msg, 'DAY');
+        } else if (top2.length > 0) {
+          p.deck.unshift(...top2);
+          const msg = `Revealed [${names}] — no Level 1 found; moved to bottom of deck.`;
+          addLog(`☀️ Dawnblade Scout (Day): ${msg}`);
+          showEffectToast('☀️ Dawnblade Scout · On-Summon Effect', msg, 'DAY');
         }
       }
       if (card.id === 'SN-06' && isDayActiveFor(card)) {
         const uwIdx = p.underworld.findIndex(c => c.type === 'Attack');
         if (uwIdx !== -1) {
           const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
-          if (rec) addLog(`☀️ Umbral Soulreaper recovered ${rec.name} from Underworld!`);
+          if (rec) {
+            addLog(`☀️ Umbral Soulreaper recovered ${rec.name} from Underworld!`);
+            spawn3DEffectBurst(playerKey, targetSlot, 0xfbbf24);
+            showEffectToast('☀️ Umbral Soulreaper · On-Summon', `Recovered ${rec.name} from Underworld to hand!`, 'DAY');
+          }
         }
       }
       if (card.id === 'SN-16' && isDayActiveFor(card)) {
         const uwIdx = p.underworld.findIndex(c => c.level === 0 && c.type === 'Defense');
         if (uwIdx !== -1) {
           const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
-          if (rec) addLog(`☀️ Sanctum Warden recovered ${rec.name} from Underworld!`);
+          if (rec) {
+            addLog(`☀️ Sanctum Warden recovered ${rec.name} from Underworld!`);
+            spawn3DEffectBurst(playerKey, targetSlot, 0x60a5fa);
+            showEffectToast('☀️ Sanctum Warden · On-Summon', `Recovered ${rec.name} from Underworld to hand!`, 'DAY');
+          }
         }
       }
       if (card.id === 'SN-10' && isDayActiveFor(card)) {
         // v1.1: Destroy up to 2 opponent cards with DEF < 1800
         const oppHasShield = opp.field.some(c => c && c.id === 'SN-20' && isDayActiveFor(c));
         if (!oppHasShield) {
-          let destroyedCount = 0;
+          let destroyedNames = [];
           opp.field.forEach((oc, oIdx) => {
-            if (oc && destroyedCount < 2) {
+            if (oc && destroyedNames.length < 2) {
               const st = getEffectiveStats(oc);
               const immuneGargoyle = oc.id === 'SN-12' && isNightActiveFor(oc) && oc.position === 'HORIZONTAL';
               if (st.def < 1800 && !immuneGargoyle) {
-                destroyedCount++;
+                destroyedNames.push(oc.name);
                 addLog(`🔥 Apocalypse Nova Dragon obliterated ${oc.name} (DEF ${st.def} < 1800)!`);
                 sendCardToUnderworldOrPartner(oc, oIdx, false);
               }
             }
           });
+          if (destroyedNames.length > 0) {
+            spawn3DEffectBurst(playerKey, targetSlot, 0xef4444);
+            showEffectToast('🔥 Apocalypse Nova Dragon · On-Summon', `Obliterated: ${destroyedNames.join(', ')}!`, 'BURN');
+          }
+        }
+      }
+
+      // UX: If Player summoned a card with an active Day/Night effect ready right now, keep it selected so the Activate button is immediately visible!
+      if (playerKey === 'PLAYER') {
+        const hasReadyActive = (isDayActiveFor(card) && card.hasDayActive && !card.usedDayEffectThisTurn) ||
+                               (isNightActiveFor(card) && card.hasNightActive && !card.usedNightEffectThisTurn);
+        if (hasReadyActive) {
+          G.selectedSource = { zone: 'FIELD', owner: 'PLAYER', index: targetSlot, card };
+          inspectCard(card, `Field Slot #${targetSlot + 1} · Active Effect Ready Below!`);
+        } else {
+          inspectCard(card, `Field Slot #${targetSlot + 1} · ${posLabel}`);
         }
       }
 
@@ -2295,46 +2364,85 @@
     // Activate Support Hand-Trigger Effects (Unlimited per turn, does NOT use Support summon!)
     function activateHandTrigger(playerKey, handIndex) {
       const p = G.players[playerKey];
+      const opp = G.players[playerKey === 'PLAYER' ? 'AI' : 'PLAYER'];
       const card = p.hand[handIndex];
       if (!card || !card.hasHandTrigger) return false;
+
+      // Check opponent SN-09 Voidrift Executioner Night lock during opponent's Battle Phase
+      if (G.phase === 'BATTLE' && G.activePlayer !== playerKey && opp.field.some(c => c && c.id === 'SN-09' && isNightActiveFor(c))) {
+        const msg = 'Blocked by opponent Voidrift Executioner (Night Effect) during Battle Phase!';
+        addLog(`🚫 ${msg}`);
+        if (playerKey === 'PLAYER') showEffectToast('🚫 Hand Trigger Blocked', msg, 'WARN');
+        return false;
+      }
+
+      // Validate target BEFORE discarding so the card is never wasted!
+      if (card.id === 'SN-21') {
+        const uwIdx = p.underworld.findIndex(c => (c.level === 0 || c.level === 1));
+        if (uwIdx === -1) {
+          const msg = 'Requires at least 1 Level 0 or Level 1 card in your Underworld Zone.';
+          addLog(`⚠️ Soul-Lantern Shepherd Hand Trigger: ${msg}`);
+          if (playerKey === 'PLAYER') showEffectToast('⚠️ Cannot Activate Hand Trigger', msg, 'WARN');
+          return false;
+        }
+      } else if (card.id === 'SN-24') {
+        if (!p.field.some(c => c !== null)) {
+          const msg = 'Requires at least 1 friendly card on the field to switch battle position.';
+          addLog(`⚠️ Temporal Hourglass Hand Trigger: ${msg}`);
+          if (playerKey === 'PLAYER') showEffectToast('⚠️ Cannot Activate Hand Trigger', msg, 'WARN');
+          return false;
+        }
+      }
 
       // Discard from hand to Underworld Zone
       p.hand.splice(handIndex, 1);
       p.underworld.push(card);
 
       if (card.id === 'SN-21') {
-        // Return 1 Level 0 or Level 1 card from Underworld to hand
         const uwIdx = p.underworld.findIndex(c => (c.level === 0 || c.level === 1) && c.uid !== card.uid);
         if (uwIdx !== -1) {
           const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
-          addLog(`⚡ Hand Trigger [Soul-Lantern Shepherd]: Recovered ${rec ? rec.name : 'card'} from Underworld!`);
-        } else {
-          addLog(`⚡ Hand Trigger [Soul-Lantern Shepherd] activated.`);
+          const msg = `Recovered ${rec ? rec.name : 'card'} from Underworld to your hand!`;
+          addLog(`⚡ Hand Trigger [Soul-Lantern Shepherd]: ${msg}`);
+          showEffectToast('⚡ Hand Trigger · Soul-Lantern Shepherd', msg, 'HAND');
         }
       } else if (card.id === 'SN-22') {
-        // Switch global field state Day <-> Night until End Phase
         const cur = getGlobalCycle();
         G.overrideCycle = cur === 'DAY' ? 'NIGHT' : 'DAY';
-        addLog(`⚡ Hand Trigger [Equinox Pendulum]: Shifted Celestial Cycle to ${G.overrideCycle} until End Phase!`);
+        update3DCelestialCycle();
+        spawn3DEffectBurst(playerKey, 2, G.overrideCycle === 'DAY' ? 0xfbbf24 : 0x38bdf8);
+        const msg = `Shifted global Celestial Cycle to ${G.overrideCycle} until End Phase!`;
+        addLog(`⚡ Hand Trigger [Equinox Pendulum]: ${msg}`);
+        showEffectToast('⚡ Hand Trigger · Equinox Pendulum', msg, G.overrideCycle);
       } else if (card.id === 'SN-24') {
-        // Switch 1 friendly card position between Vertical and Horizontal
-        const target = p.field.find(c => c !== null);
-        if (target) {
+        const targetIdx = p.field.findIndex(c => c !== null);
+        if (targetIdx !== -1) {
+          const target = p.field[targetIdx];
           target.position = target.position === 'VERTICAL' ? 'HORIZONTAL' : 'VERTICAL';
-          addLog(`⚡ Hand Trigger [Temporal Hourglass]: Switched ${target.name} to ${target.position}!`);
+          spawn3DEffectBurst(playerKey, targetIdx, 0x34d399);
+          const msg = `Switched ${target.name} to ${target.position === 'VERTICAL' ? 'Attack (Vertical)' : 'Defense (Horizontal)'}!`;
+          addLog(`⚡ Hand Trigger [Temporal Hourglass]: ${msg}`);
+          showEffectToast('⚡ Hand Trigger · Temporal Hourglass', msg, 'HAND');
         }
       } else if (card.id === 'SN-P4') {
-        // Draw 1 card, and if Night, +400 ATK/+400 DEF to 1 friendly card
         drawCard(playerKey, 1);
         if (getGlobalCycle() === 'NIGHT') {
-          const target = p.field.find(c => c !== null);
-          if (target) {
+          const targetIdx = p.field.findIndex(c => c !== null);
+          if (targetIdx !== -1) {
+            const target = p.field[targetIdx];
             target.tempAtkMod += 400;
             target.tempDefMod += 400;
-            addLog(`⚡ Hand Trigger [Celestial Prism]: Drew 1 card & buffed ${target.name} (+400/+400)!`);
+            spawn3DEffectBurst(playerKey, targetIdx, 0x38bdf8);
+            const msg = `Drew 1 card & buffed ${target.name} (+400 ATK / +400 DEF)!`;
+            addLog(`⚡ Hand Trigger [Celestial Prism]: ${msg}`);
+            showEffectToast('⚡ Hand Trigger · Celestial Prism', msg, 'NIGHT');
+          } else {
+            addLog(`⚡ Hand Trigger [Celestial Prism]: Drew 1 card!`);
+            showEffectToast('⚡ Hand Trigger · Celestial Prism', 'Drew 1 card!', 'HAND');
           }
         } else {
           addLog(`⚡ Hand Trigger [Celestial Prism]: Drew 1 card!`);
+          showEffectToast('⚡ Hand Trigger · Celestial Prism', 'Drew 1 card!', 'HAND');
         }
       }
 
@@ -2344,7 +2452,7 @@
       return true;
     }
 
-    // Activate On-Field Active Day / Night Ability
+    // Activate On-Field Active Day / Night Ability (never wastes once-per-turn if target missing!)
     function activateFieldEffect(playerKey, slotIndex, mode = 'AUTO') {
       const p = G.players[playerKey];
       const oppKey = playerKey === 'PLAYER' ? 'AI' : 'PLAYER';
@@ -2355,92 +2463,120 @@
       const dayOn = isDayActiveFor(card);
       const nightOn = isNightActiveFor(card);
 
-      // Determine whether to run Day or Night active effect
       const runDay = (mode === 'DAY' || (mode === 'AUTO' && dayOn)) && card.hasDayActive && !card.usedDayEffectThisTurn;
       const runNight = (mode === 'NIGHT' || (mode === 'AUTO' && nightOn && !runDay)) && card.hasNightActive && !card.usedNightEffectThisTurn;
 
       if (!runDay && !runNight) {
-        addLog(`ℹ️ ${card.name} has already used its active effect or has a continuous effect.`);
+        if (playerKey === 'PLAYER') {
+          showEffectToast('ℹ️ No Active Effect Ready', `${card.name} already used its active effect this turn or has a passive effect.`, 'WARN');
+        }
         return false;
       }
 
+      let triggered = false;
+      let toastDetail = '';
+      let toastTheme = runDay ? 'DAY' : 'NIGHT';
+      let failReason = '';
+
       if (runDay) {
-        card.usedDayEffectThisTurn = true;
         switch (card.id) {
           case 'SN-04': {
-            if (p.hand.length > 0) {
-              const uwIdx = p.underworld.findIndex(c => c.level === 0);
-              if (uwIdx !== -1) {
-                const disc = p.hand.pop();
-                p.underworld.push(disc);
-                const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
-                addLog(`☀️ Graveflare Striker: Discarded ${disc.name} to recover ${rec ? rec.name : 'LV0'}!`);
-              }
+            const uwIdx = p.underworld.findIndex(c => c.level === 0);
+            if (p.hand.length === 0) failReason = 'Requires at least 1 card in your hand to discard.';
+            else if (uwIdx === -1) failReason = 'Requires a Level 0 card in your Underworld Zone to recover.';
+            else {
+              const disc = p.hand.pop();
+              p.underworld.push(disc);
+              const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
+              triggered = true;
+              toastDetail = `Discarded ${disc.name} to recover ${rec ? rec.name : 'LV0'} from Underworld!`;
+              addLog(`☀️ Graveflare Striker: ${toastDetail}`);
             }
             break;
           }
           case 'SN-08': {
-            // Switch 1 opponent Horizontal card to Vertical and -500 ATK
             const oppLocked = opp.field.some(c => c && c.id === 'SN-18' && isNightActiveFor(c));
             const target = opp.field.find(c => c && c.position === 'HORIZONTAL');
-            if (target && !oppLocked) {
+            if (oppLocked) failReason = 'Opponent Celestial Citadel (Night) prevents switching Horizontal cards!';
+            else if (!target) failReason = 'Requires an opponent card in Horizontal (Defense) Position.';
+            else {
               target.position = 'VERTICAL';
               target.tempAtkMod -= 500;
-              addLog(`☀️ Corona Dreadknight forced ${target.name} into Vertical Position (-500 ATK)!`);
+              triggered = true;
+              toastDetail = `Forced ${target.name} to Attack Position (-500 ATK)!`;
+              addLog(`☀️ Corona Dreadknight: ${toastDetail}`);
             }
             break;
           }
           case 'SN-09': {
-            if (p.underworld.length >= 2) {
-              const supIdx = opp.field.findIndex(c => c && c.type === 'Support');
-              if (supIdx !== -1) {
-                p.banished.push(...p.underworld.splice(0, 2));
-                const destroyed = opp.field[supIdx];
-                sendCardToUnderworldOrPartner(destroyed, supIdx, false);
-                addLog(`☀️ Voidrift Executioner banished 2 UW cards to destroy ${destroyed.name}!`);
-              }
+            const supIdx = opp.field.findIndex(c => c && c.type === 'Support');
+            if (p.underworld.length < 2) failReason = 'Requires at least 2 cards in your Underworld Zone to banish.';
+            else if (supIdx === -1) failReason = 'Requires an opponent Support-type card on the field.';
+            else {
+              p.banished.push(...p.underworld.splice(0, 2));
+              const destroyed = opp.field[supIdx];
+              sendCardToUnderworldOrPartner(destroyed, supIdx, false);
+              triggered = true;
+              toastTheme = 'BURN';
+              toastDetail = `Banished 2 Underworld cards to destroy ${destroyed.name}!`;
+              addLog(`☀️ Voidrift Executioner: ${toastDetail}`);
             }
             break;
           }
           case 'SN-10': {
             const openIdx = p.field.findIndex(s => s === null);
             const uwIdx = p.underworld.findIndex(c => c.type === 'Attack' && (c.level === 1 || c.level === 2));
-            if (openIdx !== -1 && uwIdx !== -1) {
+            if (openIdx === -1) failReason = 'Requires an open slot on your 5-slot field.';
+            else if (uwIdx === -1) failReason = 'Requires a Level 1 or Level 2 Attack-type card in your Underworld Zone.';
+            else {
               const rev = p.underworld.splice(uwIdx, 1)[0];
               rev.position = 'VERTICAL';
               rev.turnSummoned = G.turn;
               p.field[openIdx] = rev;
-              addLog(`☀️ Apocalypse Nova Dragon revived ${rev.name} onto the field!`);
+              triggered = true;
+              toastDetail = `Revived ${rev.name} onto the field!`;
+              addLog(`☀️ Apocalypse Nova Dragon: ${toastDetail}`);
             }
             break;
           }
           case 'SN-13': {
-            if (p.underworld.length > 0) {
+            if (p.underworld.length === 0) failReason = 'Requires at least 1 card in your Underworld Zone.';
+            else {
               const ret = p.underworld.pop();
               p.deck.unshift(ret);
               card.permDefMod += 300;
-              addLog(`☀️ Chronos Gear-Wall placed ${ret.name} on bottom of deck (+300 DEF)!`);
+              triggered = true;
+              toastDetail = `Returned ${ret.name} to bottom of deck → Gained +300 DEF!`;
+              addLog(`☀️ Chronos Gear-Wall: ${toastDetail}`);
             }
             break;
           }
           case 'SN-18': {
             const openIdx = p.field.findIndex(s => s === null);
-            if (openIdx !== -1 && p.underworld.length > 0) {
+            if (openIdx === -1) failReason = 'Requires an open field slot.';
+            else if (p.underworld.length === 0) failReason = 'Requires at least 1 card in your Underworld Zone.';
+            else {
               const rev = p.underworld.pop();
               rev.position = 'HORIZONTAL';
               rev.turnSummoned = G.turn;
               rev.effectsNegatedUntilTurn = G.turn + 1;
               p.field[openIdx] = rev;
-              addLog(`☀️ Celestial Citadel revived ${rev.name} in Horizontal Defense!`);
+              triggered = true;
+              toastDetail = `Revived ${rev.name} in Horizontal Defense!`;
+              addLog(`☀️ Celestial Citadel: ${toastDetail}`);
             }
             break;
           }
           case 'SN-19': {
             const oppSup = opp.field.find(c => c && c.type === 'Support');
-            if (oppSup && p.lp > 500) {
+            if (!oppSup) failReason = 'Requires an opponent Support-type card on the field.';
+            else if (p.lp <= 500) failReason = 'Requires more than 500 LP to pay the activation cost.';
+            else {
               p.lp -= 500;
               oppSup.effectsNegatedUntilTurn = G.turn;
-              addLog(`☀️ Eclipse Dread-Wall paid 500 LP to negate ${oppSup.name}!`);
+              triggered = true;
+              toastDetail = `Paid 500 LP to negate ${oppSup.name} until End Phase!`;
+              addLog(`☀️ Eclipse Dread-Wall: ${toastDetail}`);
             }
             break;
           }
@@ -2448,63 +2584,89 @@
             const count = p.field.filter(c => c !== null).length;
             const heal = count * 400;
             p.lp += heal;
-            addLog(`☀️ Aethelgard, Eternal Bastion restored +${heal} Life Points!`);
+            triggered = true;
+            toastDetail = `Restored +${heal} LP (${count} field cards × 400)!`;
+            addLog(`☀️ Aethelgard, Eternal Bastion: ${toastDetail}`);
             break;
           }
           case 'SN-21': {
             p.lp += 400;
-            addLog(`☀️ Soul-Lantern Shepherd restored +400 Life Points!`);
+            triggered = true;
+            toastDetail = `Restored +400 Life Points!`;
+            addLog(`☀️ Soul-Lantern Shepherd: ${toastDetail}`);
             break;
           }
           case 'SN-23': {
             if (drawCard(playerKey, 1) && p.hand.length > 0) {
               const disc = p.hand.shift();
               p.underworld.push(disc);
-              addLog(`☀️ Astral Scribe drew 1 card and discarded ${disc.name}!`);
+              triggered = true;
+              toastDetail = `Drew 1 card and sent ${disc.name} to Underworld!`;
+              addLog(`☀️ Astral Scribe: ${toastDetail}`);
             }
             break;
           }
           case 'SN-24': {
-            const lv0 = p.field.find(c => c && c.level === 0 && c.turnSummoned === G.turn);
-            if (lv0) {
+            const lv0 = p.field.find(c => c && c.level === 0 && c.turnSummoned === G.turn && !c.bypassCooldownThisTurn);
+            if (!lv0) failReason = 'Requires a friendly Level 0 card summoned this turn (not yet bypassed).';
+            else {
               lv0.bypassCooldownThisTurn = true;
-              addLog(`☀️ Temporal Hourglass: ${lv0.name} can now be sacrificed this turn for a LV1 summon!`);
+              triggered = true;
+              toastDetail = `${lv0.name} can now be sacrificed THIS turn for a Level 1 summon!`;
+              addLog(`☀️ Temporal Hourglass: ${toastDetail}`);
             }
             break;
           }
           case 'SN-25': {
             const count = Math.min(3, p.underworld.length);
-            if (count > 0) {
+            if (count === 0) failReason = 'Requires at least 1 card in your Underworld Zone to recycle.';
+            else {
               const cards = p.underworld.splice(0, count);
               p.deck.unshift(...cards);
               p.lp += 300;
-              addLog(`☀️ Starlight Alchemist shuffled ${count} UW card(s) into deck & gained +300 LP!`);
+              triggered = true;
+              toastDetail = `Shuffled ${count} Underworld card(s) into deck & gained +300 LP!`;
+              addLog(`☀️ Starlight Alchemist: ${toastDetail}`);
             }
             break;
           }
           case 'SN-26': {
-            card.overrideCycle = 'NIGHT';
-            addLog(`☀️ Twilight Oracle shifted its celestial alignment to NIGHT until End Phase!`);
+            // Target another friendly card first so its Night effects unlock immediately, else self
+            const target = p.field.find(c => c && c.uid !== card.uid && c.overrideCycle !== 'NIGHT') || card;
+            target.overrideCycle = 'NIGHT';
+            triggered = true;
+            toastTheme = 'NIGHT';
+            toastDetail = `${target.name} now treats the battlefield as NIGHT until End Phase!`;
+            addLog(`☀️ Twilight Oracle: ${toastDetail}`);
             break;
           }
           case 'SN-28': {
             const openIdx = p.field.findIndex(s => s === null);
             const uwIdx = p.underworld.findIndex(c => c.level === 1 || c.level === 2);
-            if (openIdx !== -1 && uwIdx !== -1 && p.lp > 800) {
+            if (openIdx === -1) failReason = 'Requires an open field slot.';
+            else if (uwIdx === -1) failReason = 'Requires a Level 1 or Level 2 card in your Underworld Zone.';
+            else if (p.lp <= 800) failReason = 'Requires more than 800 LP to pay activation cost.';
+            else {
               p.lp -= 800;
               const rev = p.underworld.splice(uwIdx, 1)[0];
               rev.position = 'VERTICAL';
               rev.turnSummoned = G.turn;
               p.field[openIdx] = rev;
-              addLog(`☀️ Necropolis Bell-Ringer paid 800 LP to revive ${rev.name}!`);
+              triggered = true;
+              toastDetail = `Paid 800 LP to revive ${rev.name} onto the field!`;
+              addLog(`☀️ Necropolis Bell-Ringer: ${toastDetail}`);
             }
             break;
           }
           case 'SN-30': {
-            // v1.1: Return 1 card from Underworld to hand
-            if (p.underworld.length > 0) {
+            if (p.underworld.length === 0) failReason = 'Requires at least 1 card in your Underworld Zone.';
+            else {
               const rec = returnCardFromUnderworldToHand(playerKey, p.underworld.length - 1);
-              if (rec) addLog(`☀️ Chronovore returned ${rec.name} from Underworld to hand!`);
+              if (rec) {
+                triggered = true;
+                toastDetail = `Returned ${rec.name} from Underworld to hand!`;
+                addLog(`☀️ Chronovore: ${toastDetail}`);
+              }
             }
             break;
           }
@@ -2512,206 +2674,299 @@
             if (drawCard(playerKey, 1) && p.hand.length > 0) {
               const bot = p.hand.shift();
               p.deck.unshift(bot);
-              addLog(`☀️ Twilight Astrolabe cycled 1 card to bottom of deck!`);
+              triggered = true;
+              toastDetail = `Drew 1 card and placed ${bot.name} on bottom of deck!`;
+              addLog(`☀️ Twilight Astrolabe: ${toastDetail}`);
             }
             break;
           }
           case 'SN-P4': {
-            const ally = p.field.find(c => c !== null);
-            if (ally) {
-              ally.position = ally.position === 'VERTICAL' ? 'HORIZONTAL' : 'VERTICAL';
-              addLog(`☀️ Celestial Prism switched ${ally.name} to ${ally.position}!`);
-            }
+            const ally = p.field.find(c => c && c.uid !== card.uid) || card;
+            ally.position = ally.position === 'VERTICAL' ? 'HORIZONTAL' : 'VERTICAL';
+            triggered = true;
+            toastDetail = `Switched ${ally.name} to ${ally.position === 'VERTICAL' ? 'Attack' : 'Defense'} Position!`;
+            addLog(`☀️ Celestial Prism: ${toastDetail}`);
             break;
           }
           case 'SN-P5': {
             const oIdx = opp.field.findIndex(c => c !== null);
-            if (oIdx !== -1) {
+            if (oIdx === -1) failReason = 'Requires an opponent card on the field to destroy.';
+            else {
               const victim = opp.field[oIdx];
               sendCardToUnderworldOrPartner(victim, oIdx, false);
-              addLog(`☀️ Supernova Archon destroyed ${victim.name}!`);
+              triggered = true;
+              toastTheme = 'BURN';
+              toastDetail = `Destroyed opponent's ${victim.name}!`;
+              addLog(`☀️ Supernova Archon: ${toastDetail}`);
             }
             break;
           }
           case 'SN-31': {
-            // v1.1: 500 Solar Burn damage (triggers opponent Damage Draw) + +300 ATK to friendly Attack units
             p.field.forEach(ally => {
               if (ally && ally.type === 'Attack') ally.tempAtkMod += 300;
             });
-            addLog(`🔥 Sol-Phoenix (Day): Dealt 500 Solar Burn damage & boosted friendly Attack units +300 ATK!`);
+            triggered = true;
+            toastTheme = 'BURN';
+            toastDetail = `Dealt 500 Solar Burn damage & boosted friendly Attack units +300 ATK!`;
+            addLog(`🔥 Sol-Phoenix (Day): ${toastDetail}`);
             inflictOpponentDamage(oppKey, 500, 'Sol-Phoenix Solar Burn');
             break;
           }
           case 'SN-32': {
-            // v1.1: Switch 1 opponent Vertical card into Horizontal Defense
-            let switched = 0;
+            let switchedCard = null;
             opp.field.forEach(oc => {
-              if (oc && oc.position === 'VERTICAL' && switched < 1) {
+              if (oc && oc.position === 'VERTICAL' && !switchedCard) {
                 oc.position = 'HORIZONTAL';
-                switched++;
+                switchedCard = oc;
               }
             });
-            addLog(`🌊 Astral Leviathan (Day): Forced ${switched} opponent card into Horizontal Defense!`);
+            if (!switchedCard) failReason = 'Requires an opponent card in Vertical (Attack) Position.';
+            else {
+              triggered = true;
+              toastDetail = `Forced ${switchedCard.name} into Horizontal Defense!`;
+              addLog(`🌊 Astral Leviathan (Day): ${toastDetail}`);
+            }
             break;
           }
           case 'SN-33': {
-            // v1.1: Revive 1 Level 0 card from Underworld (may be sacrificed immediately)
             const openIdx = p.field.findIndex(s => s === null);
             const uwIdx = p.underworld.findIndex(c => c.level === 0);
-            if (openIdx !== -1 && uwIdx !== -1) {
+            if (openIdx === -1) failReason = 'Requires an open field slot.';
+            else if (uwIdx === -1) failReason = 'Requires a Level 0 card in your Underworld Zone.';
+            else {
               const rev = p.underworld.splice(uwIdx, 1)[0];
               rev.position = 'VERTICAL';
               rev.turnSummoned = G.turn;
               rev.bypassCooldownThisTurn = true;
               p.field[openIdx] = rev;
-              addLog(`🦊 Eclipse Kitsune (Day): Revived ${rev.name} (LV0) from Underworld (ready to sacrifice immediately)!`);
+              triggered = true;
+              toastDetail = `Revived ${rev.name} (LV0) — ready to sacrifice immediately!`;
+              addLog(`🦊 Eclipse Kitsune (Day): ${toastDetail}`);
             }
             break;
           }
         }
+        if (triggered) card.usedDayEffectThisTurn = true;
       } else if (runNight) {
-        card.usedNightEffectThisTurn = true;
         switch (card.id) {
           case 'SN-03': {
-            if (opp.underworld.length > 0) {
+            if (opp.underworld.length === 0) failReason = 'Requires at least 1 card in opponent Underworld Zone to banish.';
+            else {
               const ban = opp.underworld.pop();
               opp.banished.push(ban);
-              addLog(`🌙 Duskstalker Assassin banished ${ban.name} & dealt 300 burn damage!`);
+              triggered = true;
+              toastTheme = 'BURN';
+              toastDetail = `Banished ${ban.name} from Rival Underworld & dealt 300 burn damage!`;
+              addLog(`🌙 Duskstalker Assassin: ${toastDetail}`);
               inflictOpponentDamage(oppKey, 300, 'Duskstalker Burn');
             }
             break;
           }
           case 'SN-05': {
-            card.position = 'HORIZONTAL';
-            addLog(`🌙 Helion Lancer shifted into Horizontal (Defense) Position!`);
+            if (card.position === 'HORIZONTAL') failReason = 'Helion Lancer is already in Horizontal Defense Position.';
+            else {
+              card.position = 'HORIZONTAL';
+              triggered = true;
+              toastDetail = `Shifted into Horizontal (Defense) Position!`;
+              addLog(`🌙 Helion Lancer: ${toastDetail}`);
+            }
             break;
           }
           case 'SN-07': {
             const allyIdx = p.field.findIndex((c, i) => c && i !== slotIndex && c.turnSummoned < G.turn);
             const oppVertIdx = opp.field.findIndex(c => c && c.position === 'VERTICAL');
-            if (allyIdx !== -1 && oppVertIdx !== -1) {
+            if (allyIdx === -1) failReason = 'Requires another friendly card summoned on a previous turn to sacrifice.';
+            else if (oppVertIdx === -1) failReason = 'Requires an opponent card in Vertical (Attack) Position.';
+            else {
               const sac = p.field[allyIdx];
               const victim = opp.field[oppVertIdx];
               sendCardToUnderworldOrPartner(sac, allyIdx, false);
               sendCardToUnderworldOrPartner(victim, oppVertIdx, false);
-              addLog(`🌙 Solar Berserker sacrificed ${sac.name} to destroy ${victim.name}!`);
+              triggered = true;
+              toastTheme = 'BURN';
+              toastDetail = `Sacrificed ${sac.name} to destroy ${victim.name}!`;
+              addLog(`🌙 Solar Berserker: ${toastDetail}`);
             }
             break;
           }
           case 'SN-10': {
             G.overrideCycle = 'DAY';
-            addLog(`🌙 Apocalypse Nova Dragon forced the Celestial Cycle to DAY until End Phase!`);
+            update3DCelestialCycle();
+            triggered = true;
+            toastTheme = 'DAY';
+            toastDetail = `Forced global Celestial Cycle to DAY until End Phase!`;
+            addLog(`🌙 Apocalypse Nova Dragon: ${toastDetail}`);
             break;
           }
           case 'SN-19': {
             const oppVert = opp.field.find(c => c && c.position === 'VERTICAL');
-            if (oppVert) {
+            if (!oppVert) failReason = 'Requires an opponent card in Vertical (Attack) Position.';
+            else {
               oppVert.position = 'HORIZONTAL';
-              addLog(`🌙 Eclipse Dread-Wall forced ${oppVert.name} into Horizontal Defense!`);
+              triggered = true;
+              toastDetail = `Forced ${oppVert.name} into Horizontal Defense!`;
+              addLog(`🌙 Eclipse Dread-Wall: ${toastDetail}`);
             }
             break;
           }
           case 'SN-21': {
             const openIdx = p.field.findIndex(s => s === null);
             const uwIdx = p.underworld.findIndex(c => c.level === 0);
-            if (openIdx !== -1 && uwIdx !== -1) {
+            if (openIdx === -1) failReason = 'Requires an open field slot.';
+            else if (uwIdx === -1) failReason = 'Requires a Level 0 card in your Underworld Zone.';
+            else {
               const rev = p.underworld.splice(uwIdx, 1)[0];
               rev.position = 'HORIZONTAL';
               rev.turnSummoned = G.turn;
               p.field[openIdx] = rev;
-              addLog(`🌙 Soul-Lantern Shepherd summoned ${rev.name} from Underworld in Defense!`);
+              triggered = true;
+              toastDetail = `Summoned ${rev.name} from Underworld in Horizontal Defense!`;
+              addLog(`🌙 Soul-Lantern Shepherd: ${toastDetail}`);
             }
             break;
           }
           case 'SN-23': {
-            if (opp.deck.length > 0) {
+            if (opp.deck.length === 0) failReason = "Rival's deck is already empty.";
+            else {
               const milled = opp.deck.pop();
               opp.underworld.push(milled);
-              addLog(`🌙 Astral Scribe sent ${milled.name} from top of Rival's deck to Underworld!`);
+              triggered = true;
+              toastDetail = `Milled ${milled.name} from top of Rival's deck to Underworld!`;
+              addLog(`🌙 Astral Scribe: ${toastDetail}`);
             }
             break;
           }
           case 'SN-25': {
-            if (card.turnSummoned < G.turn) {
+            if (card.turnSummoned >= G.turn) failReason = 'Must wait until the turn after summoning to sacrifice itself.';
+            else {
               const lv2Idx = p.deck.findIndex(c => c.level === 2);
               sendCardToUnderworldOrPartner(card, slotIndex, false);
+              triggered = true;
               if (lv2Idx !== -1) {
                 const tutored = p.deck.splice(lv2Idx, 1)[0];
                 p.hand.push(tutored);
-                addLog(`🌙 Starlight Alchemist sacrificed itself to tutor ${tutored.name} (LV2)!`);
+                toastDetail = `Sacrificed itself to add ${tutored.name} (LV2) from deck to hand!`;
+              } else {
+                toastDetail = `Sacrificed itself (no Level 2 cards remaining in deck).`;
               }
+              addLog(`🌙 Starlight Alchemist: ${toastDetail}`);
             }
             break;
           }
           case 'SN-26': {
-            card.overrideCycle = 'DAY';
-            addLog(`🌙 Twilight Oracle shifted its celestial alignment to DAY until End Phase!`);
+            const target = p.field.find(c => c && c.uid !== card.uid && c.overrideCycle !== 'DAY') || card;
+            target.overrideCycle = 'DAY';
+            triggered = true;
+            toastTheme = 'DAY';
+            toastDetail = `${target.name} now treats the battlefield as DAY until End Phase!`;
+            addLog(`🌙 Twilight Oracle: ${toastDetail}`);
             break;
           }
           case 'SN-27': {
             const uwIdx = p.underworld.findIndex(c => c.level === 1);
-            if (uwIdx !== -1) {
+            if (uwIdx === -1) failReason = 'Requires a Level 1 card in your Underworld Zone.';
+            else {
               const rec = returnCardFromUnderworldToHand(playerKey, uwIdx);
+              triggered = true;
               if (opp.hand.length > 0) {
                 const rIdx = Math.floor(Math.random() * opp.hand.length);
                 const disc = opp.hand.splice(rIdx, 1)[0];
                 opp.underworld.push(disc);
-                addLog(`🌙 Rift-Weaver recovered ${rec ? rec.name : 'LV1'} & forced Rival to discard ${disc.name}!`);
+                toastDetail = `Recovered ${rec ? rec.name : 'LV1'} & forced Rival to discard ${disc.name}!`;
+              } else {
+                toastDetail = `Recovered ${rec ? rec.name : 'LV1'} from Underworld!`;
               }
+              addLog(`🌙 Rift-Weaver Conduit: ${toastDetail}`);
             }
             break;
           }
           case 'SN-29': {
             const lv2 = p.field.find(c => c && c.level === 2);
-            if (lv2) {
+            if (!lv2) failReason = 'Requires a friendly Level 2 card on the field.';
+            else {
               lv2.doublePartnerSacrifice = true;
-              addLog(`🌙 Celestial Pact-Keeper: ${lv2.name} now counts as 2 × LV2 sacrifices for your Partner Card!`);
+              triggered = true;
+              toastDetail = `${lv2.name} now counts as 2×LV2 sacrifices for your Partner Card!`;
+              addLog(`🌙 Celestial Pact-Keeper: ${toastDetail}`);
             }
             break;
           }
           case 'SN-30': {
-            // v1.1: Mill top 2 cards of Rival's deck
-            const milled = opp.deck.splice(-2);
-            opp.underworld.push(...milled);
-            addLog(`🌙 Chronovore sent top ${milled.length} card(s) of Rival's deck to Underworld!`);
+            if (opp.deck.length === 0) failReason = "Rival's deck is already empty.";
+            else {
+              const milled = opp.deck.splice(-2);
+              opp.underworld.push(...milled);
+              triggered = true;
+              toastDetail = `Sent top ${milled.length} card(s) of Rival's deck to Underworld!`;
+              addLog(`🌙 Chronovore: ${toastDetail}`);
+            }
             break;
           }
           case 'SN-P1': {
             const defIdx = opp.field.findIndex(c => c && c.type === 'Defense');
-            if (defIdx !== -1 && p.hand.length > 0) {
+            if (defIdx === -1) failReason = 'Requires an opponent Defense-type card on the field.';
+            else if (p.hand.length === 0) failReason = 'Requires at least 1 card in hand to discard.';
+            else {
               const disc = p.hand.pop();
               p.underworld.push(disc);
               const victim = opp.field[defIdx];
               sendCardToUnderworldOrPartner(victim, defIdx, false);
-              addLog(`🌙 Solar Flare Vanguard discarded ${disc.name} to destroy ${victim.name}!`);
+              triggered = true;
+              toastTheme = 'BURN';
+              toastDetail = `Discarded ${disc.name} to destroy ${victim.name}!`;
+              addLog(`🌙 Solar Flare Vanguard: ${toastDetail}`);
             }
             break;
           }
           case 'SN-P3': {
             const oppCard = opp.field.find(c => c !== null);
-            if (oppCard) {
+            if (!oppCard) failReason = 'Requires an opponent card on the field to negate.';
+            else {
               oppCard.effectsNegatedUntilTurn = G.turn;
-              addLog(`🌙 Twilight Astrolabe negated ${oppCard.name}'s Night Effect!`);
+              triggered = true;
+              toastDetail = `Negated ${oppCard.name}'s Night Effect until End Phase!`;
+              addLog(`🌙 Twilight Astrolabe: ${toastDetail}`);
             }
             break;
           }
           case 'SN-32': {
             drawCard(playerKey, 1);
             p.lp += 400;
-            addLog(`🌊 Astral Leviathan (Night): Drew 1 card and restored +400 Life Points!`);
+            triggered = true;
+            toastDetail = `Drew 1 card & restored +400 Life Points!`;
+            addLog(`🌊 Astral Leviathan (Night): ${toastDetail}`);
             break;
           }
           case 'SN-33': {
-            // v1.1: Shift cycle & banish 1 top card of opponent's deck
             const cur = getGlobalCycle();
             G.overrideCycle = cur === 'DAY' ? 'NIGHT' : 'DAY';
             const banished = opp.deck.splice(-1);
             opp.banished.push(...banished);
             update3DCelestialCycle();
-            addLog(`🦊 Eclipse Kitsune (Night): Shifted Celestial Cycle to ${G.overrideCycle} & banished ${banished.length} Rival deck card!`);
+            triggered = true;
+            toastTheme = G.overrideCycle;
+            toastDetail = `Shifted Celestial Cycle to ${G.overrideCycle} & banished ${banished.length} Rival deck card!`;
+            addLog(`🦊 Eclipse Kitsune (Night): ${toastDetail}`);
             break;
           }
         }
+        if (triggered) card.usedNightEffectThisTurn = true;
+      }
+
+      if (!triggered) {
+        if (playerKey === 'PLAYER' && failReason) {
+          addLog(`⚠️ ${card.name} Effect: ${failReason}`);
+          showEffectToast(`⚠️ ${card.name} — Condition Not Met`, failReason, 'WARN');
+        }
+        return false;
+      }
+
+      // Dramatic 3D effect burst + visible toast notification + live inspector refresh
+      const burstColor = toastTheme === 'BURN' ? 0xf43f5e : (toastTheme === 'NIGHT' ? 0x38bdf8 : 0xfbbf24);
+      spawn3DEffectBurst(playerKey, slotIndex, burstColor);
+      showEffectToast(`${runDay ? '☀️' : '🌙'} ${card.name} · ${runDay ? 'DAY' : 'NIGHT'} EFFECT`, toastDetail, toastTheme);
+      if (playerKey === 'PLAYER' && p.field[slotIndex]) {
+        inspectCard(p.field[slotIndex], `Field Slot #${slotIndex + 1} · Effect Activated!`);
       }
 
       rebuild3DBoard();
@@ -3428,7 +3683,11 @@
       const hasArt = !!artImg;
       const atkDelta = stats.atk - card.baseAtk;
       const defDelta = stats.def - card.baseDef;
-      const cacheKey = `${card.id}_${stats.atk}_${stats.def}_${atkDelta}_${defDelta}_${dayOn}_${nightOn}_${sacReady}_${isSelected}_${isSacSelected}_${card.position}_${isOnField}_${hasArt}`;
+      const hasReadyActive = isOnField && (
+        (dayOn && card.hasDayActive && !card.usedDayEffectThisTurn) ||
+        (nightOn && card.hasNightActive && !card.usedNightEffectThisTurn)
+      );
+      const cacheKey = `${card.id}_${stats.atk}_${stats.def}_${atkDelta}_${defDelta}_${dayOn}_${nightOn}_${sacReady}_${hasReadyActive}_${isSelected}_${isSacSelected}_${card.position}_${isOnField}_${hasArt}`;
       if (textureCache.has(cacheKey)) return textureCache.get(cacheKey);
 
       const cvs = document.createElement('canvas');
@@ -3549,7 +3808,10 @@
 
       const hasStatEffect = atkDelta !== 0 || defDelta !== 0;
       ctx.font = 'bold 12px monospace';
-      if (hasStatEffect) {
+      if (hasReadyActive) {
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('⚡ EFFECT READY (CLICK)', 24, 267);
+      } else if (hasStatEffect) {
         ctx.fillStyle = (atkDelta > 0 || defDelta > 0) ? '#4ade80' : '#fb7185';
         const fxParts = [];
         if (atkDelta !== 0) fxParts.push(`ATK${atkDelta > 0 ? '+' : ''}${atkDelta}`);
@@ -3724,6 +3986,7 @@
           );
           stancePad.rotation.y = card.position === 'HORIZONTAL' ? Math.PI / 2 : 0;
           stancePad.position.set(SLOT_X[i], 0.014, zCoord);
+          stancePad.userData = mesh.userData;
           cardsGroup.add(stancePad);
 
           if (card.auraStyle) {
@@ -3766,7 +4029,7 @@
         // 3D Underworld Zone Stack
         if (p.underworld.length > 0) {
           const topCard = p.underworld[p.underworld.length - 1];
-          const uwTex = createCardCanvasTexture(topCard, false, false);
+          const uwTex = createCardCanvasTexture(topCard, false, false, false);
           const uwH = Math.min(0.6, 0.08 + p.underworld.length * 0.025);
           const uwGeom = new THREE.BoxGeometry(1.42, uwH, 1.9);
           const uwMat = new THREE.MeshStandardMaterial({ map: uwTex, color: 0xd8b4fe });
@@ -3779,6 +4042,44 @@
 
       renderFieldSide('PLAYER', PLAYER_Z);
       renderFieldSide('AI', AI_Z);
+    }
+
+    function spawn3DEffectBurst(playerKey, slotIndex, colorHex = 0xfbbf24) {
+      if (!fxGroup) return;
+      const x = SLOT_X[slotIndex] !== undefined ? SLOT_X[slotIndex] : 0;
+      const z = playerKey === 'PLAYER' ? PLAYER_Z : AI_Z;
+
+      const outerRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.92, 28),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 })
+      );
+      outerRing.position.set(x, 0.25, z);
+      outerRing.rotation.x = -Math.PI / 2;
+      fxGroup.add(outerRing);
+
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.55, 2.4, 14),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.55 })
+      );
+      pillar.position.set(x, 1.2, z);
+      fxGroup.add(pillar);
+
+      const start = performance.now();
+      activeAnimations.push((now) => {
+        const t = Math.min(1, (now - start) / 720);
+        const s = 1 + t * 2.8;
+        outerRing.scale.set(s, s, 1);
+        outerRing.position.y = 0.25 + t * 0.6;
+        outerRing.material.opacity = 1 - t;
+        pillar.scale.set(1 + t * 0.9, 1 + t * 0.6, 1 + t * 0.9);
+        pillar.material.opacity = (1 - t) * 0.55;
+        if (t >= 1) {
+          fxGroup.remove(outerRing);
+          fxGroup.remove(pillar);
+          return false;
+        }
+        return true;
+      });
     }
 
     function spawn3DSummonBurst(playerKey, slotIndex, cardType) {
@@ -3846,8 +4147,9 @@
       const hits = raycaster.intersectObjects([cardsGroup, boardGroup], true);
       if (hits.length === 0) return;
 
-      const data = hits[0].object.userData;
-      if (!data) return;
+      const validHit = hits.find(h => h.object && h.object.userData && h.object.userData.type);
+      if (!validHit) return;
+      const data = validHit.object.userData;
 
       if (data.type === 'UW_STACK' || data.type === 'UW_ZONE') {
         openUnderworldModal(data.owner);
@@ -4375,13 +4677,24 @@
           }));
         }
         if (zone === 'HAND' && card.hasHandTrigger && (G.phase === 'MAIN1' || G.phase === 'MAIN2')) {
-          btnsEl.appendChild(createActionButton('⚡ Activate Hand Trigger (Discard)', 'bg-[var(--background)] border border-[var(--primary)] font-semibold', () => {
+          btnsEl.appendChild(createActionButton('⚡ Activate Hand Trigger (Discard)', 'bg-emerald-400 text-slate-950 font-bold shadow', () => {
             activateHandTrigger('PLAYER', index);
           }));
         }
       } else if (zone === 'FIELD') {
         const sacReady = card.turnSummoned < G.turn || card.bypassCooldownThisTurn;
-        hintEl.textContent = `${card.position === 'VERTICAL' ? 'Attack Position (Vertical)' : 'Defense Position (Horizontal)'} · ${sacReady ? 'Sacrifice Eligible' : 'Summon Cooldown'}`;
+        const dayOn = isDayActiveFor(card);
+        const nightOn = isNightActiveFor(card);
+        const dayReady = dayOn && card.hasDayActive && !card.usedDayEffectThisTurn;
+        const nightReady = nightOn && card.hasNightActive && !card.usedNightEffectThisTurn;
+        const fxHint = (dayReady || nightReady)
+          ? '⚡ Active Effect READY — click button to trigger!'
+          : (dayOn
+              ? `☀️ Passive Day Effect ONLINE: ${card.dayText.slice(0, 62)}${card.dayText.length > 62 ? '…' : ''}`
+              : (nightOn
+                  ? `🌙 Passive Night Effect ONLINE: ${card.nightText.slice(0, 62)}${card.nightText.length > 62 ? '…' : ''}`
+                  : 'Effect Negated'));
+        hintEl.textContent = `${card.position === 'VERTICAL' ? '⚔ Attack Active' : '🛡 Defense Active'} · ${sacReady ? 'Sacrifice Ready' : '1T Cooldown'} · ${fxHint}`;
 
         if (G.phase === 'MAIN1' || G.phase === 'MAIN2') {
           if (card.turnSummoned < G.turn && !card.switchedPosThisTurn && !(G.phase === 'MAIN2' && card.attackedThisTurn)) {
@@ -4391,13 +4704,13 @@
             }));
           }
 
-          if (isDayActiveFor(card) && card.hasDayActive && !card.usedDayEffectThisTurn) {
-            btnsEl.appendChild(createActionButton('☀️ Activate Day Effect', 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold', () => {
+          if (dayReady) {
+            btnsEl.appendChild(createActionButton('☀️ Activate Day Effect', 'bg-amber-400 text-slate-950 font-bold shadow', () => {
               activateFieldEffect('PLAYER', index, 'DAY');
             }));
           }
-          if (isNightActiveFor(card) && card.hasNightActive && !card.usedNightEffectThisTurn) {
-            btnsEl.appendChild(createActionButton('🌙 Activate Night Effect', 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold', () => {
+          if (nightReady) {
+            btnsEl.appendChild(createActionButton('🌙 Activate Night Effect', 'bg-sky-400 text-slate-950 font-bold shadow', () => {
               activateFieldEffect('PLAYER', index, 'NIGHT');
             }));
           }
@@ -4412,7 +4725,7 @@
             }));
           }
           if (card.id === 'SN-05' && isNightActiveFor(card) && card.position === 'VERTICAL' && !card.usedNightEffectThisTurn) {
-            btnsEl.appendChild(createActionButton('🌙 Switch to Defense (Helion)', 'bg-[var(--background)] border border-[var(--border)]', () => {
+            btnsEl.appendChild(createActionButton('🌙 Switch to Defense (Helion)', 'bg-sky-400 text-slate-950 font-bold shadow', () => {
               activateFieldEffect('PLAYER', index, 'NIGHT');
             }));
           }
