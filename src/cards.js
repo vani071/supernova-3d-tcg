@@ -112,7 +112,7 @@ export const CARD_CATALOG = {
     hasDayActive: true
   },
   'SN-21': {
-    id: 'SN-21', artUrl: './assets/card_sn21.svg', name: 'Soul-Lantern Shepherd', level: 0, type: 'Support', atk: 600, def: 900,
+    id: 'SN-21', artUrl: './assets/card_sn21.jpg', name: 'Soul-Lantern Shepherd', level: 0, type: 'Support', atk: 600, def: 900,
     handText: 'During Main Phase, discard this card from your hand to Underworld Zone; return 1 Level 0 or Level 1 card from your Underworld Zone to your hand.',
     dayText: 'On Field: Gain 400 Life Points whenever a card is returned from your Underworld Zone (or activate once per turn to gain 400 LP).',
     nightText: 'On Field: Once per turn, summon 1 Level 0 card from your Underworld Zone onto an open field slot in Horizontal (Defense) Position.',
@@ -151,7 +151,7 @@ export const CARD_CATALOG = {
     hasDayActive: true, hasNightActive: true
   },
   'SN-27': {
-    id: 'SN-27', artUrl: './assets/card_sn27.svg', name: 'Rift-Weaver Conduit', level: 1, type: 'Support', atk: 1300, def: 1400,
+    id: 'SN-27', artUrl: './assets/card_sn27.jpg', name: 'Rift-Weaver Conduit', level: 1, type: 'Support', atk: 1300, def: 1400,
     dayText: 'On Field: Whenever you perform a Sacrifice Summon, draw 1 card.',
     nightText: 'On Field: Once per turn, return 1 Level 1 card from your Underworld Zone to your hand, and opponent discards 1 random card.',
     hasNightActive: true

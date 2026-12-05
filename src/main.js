@@ -468,11 +468,17 @@ function startTurn(playerKey, isFirstTurn = false) {
 function inspectCard(card) {
   if (!card) return;
   const stats = getEffectiveStats(card);
-  document.getElementById('insp-id').textContent = `${card.id} · LEVEL ${card.level}`;
+  const atkDelta = stats.atk - card.baseAtk;
+  const defDelta = stats.def - card.baseDef;
+  document.getElementById('insp-id').textContent = `LEVEL ${card.level}${card.level > 0 ? ' ' + '★'.repeat(card.level) : ''}`;
   document.getElementById('insp-type-badge').textContent = card.type.toUpperCase();
   document.getElementById('insp-name').textContent = card.name;
-  document.getElementById('insp-atk').textContent = stats.atk;
-  document.getElementById('insp-def').textContent = stats.def;
+  const atkEl = document.getElementById('insp-atk');
+  const defEl = document.getElementById('insp-def');
+  atkEl.textContent = atkDelta !== 0 ? `${stats.atk} (${atkDelta > 0 ? '+' : ''}${atkDelta})` : `${stats.atk}`;
+  atkEl.style.color = atkDelta > 0 ? '#4ade80' : (atkDelta < 0 ? '#fb7185' : '');
+  defEl.textContent = defDelta !== 0 ? `${stats.def} (${defDelta > 0 ? '+' : ''}${defDelta})` : `${stats.def}`;
+  defEl.style.color = defDelta > 0 ? '#4ade80' : (defDelta < 0 ? '#fb7185' : '');
   document.getElementById('insp-day-text').textContent = card.dayText;
   document.getElementById('insp-night-text').textContent = card.nightText;
 }
@@ -496,15 +502,21 @@ function syncUI() {
   handContainer.innerHTML = '';
   plr.hand.forEach((card, idx) => {
     const chk = canSummonCard('PLAYER', card);
+    const stats = getEffectiveStats(card);
+    const atkDelta = stats.atk - card.baseAtk;
+    const defDelta = stats.def - card.baseDef;
+    const atkStyle = atkDelta > 0 ? 'color:#4ade80;font-weight:700;' : (atkDelta < 0 ? 'color:#fb7185;font-weight:700;' : '');
+    const defStyle = defDelta > 0 ? 'color:#4ade80;font-weight:700;' : (defDelta < 0 ? 'color:#fb7185;font-weight:700;' : '');
+    const levelLabel = card.level === 0 ? 'LEVEL 0' : `LV ${card.level} ${'★'.repeat(card.level)}`;
     const div = document.createElement('div');
     div.className = 'hand-card-item';
     div.innerHTML = `
       <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:11px;">
-        <strong>${card.id} · LV${card.level}</strong>
+        <strong style="color:#fcd34d;">${levelLabel}</strong>
         <span>${card.type}</span>
       </div>
       <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${card.name}</div>
-      <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-secondary);">⚔${card.baseAtk} / 🛡${card.baseDef}</div>
+      <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-secondary);"><span style="${atkStyle}">⚔${stats.atk}</span> / <span style="${defStyle}">🛡${stats.def}</span></div>
     `;
     div.addEventListener('click', () => {
       inspectCard(card);
