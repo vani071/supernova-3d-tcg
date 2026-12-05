@@ -53,8 +53,8 @@ export const CARD_CATALOG = {
   },
   'SN-10': {
     id: 'SN-10', artUrl: './assets/card_sn10.jpg', name: 'Apocalypse Nova Dragon', level: 3, type: 'Attack', atk: 3600, def: 1600, isPartnerEligible: true,
-    dayText: 'When summoned, destroy all opponent cards with DEF < 2,000. Once per turn, revive 1 Level 1 or Level 2 Attack-type card from your Underworld Zone.',
-    nightText: 'Once per turn, force the global field state to become Day until the End Phase. When dealing battle damage in Night, banish top 3 cards of opponent deck.',
+    dayText: 'When summoned, destroy up to 2 opponent cards with DEF < 1,800. Once per turn, revive 1 Level 1 or Level 2 Attack-type card from your Underworld Zone.',
+    nightText: 'Once per turn, force the global field state to become Day until the End Phase. When dealing battle damage in Night, banish top 2 cards of opponent deck.',
     hasDayActive: true, hasNightActive: true
   },
   'SN-11': {
@@ -106,9 +106,9 @@ export const CARD_CATALOG = {
     hasDayActive: true, hasNightActive: true
   },
   'SN-20': {
-    id: 'SN-20', artUrl: './assets/card_sn20.svg', name: 'Aethelgard, Eternal Bastion', level: 3, type: 'Defense', atk: 1500, def: 3900, isPartnerEligible: true,
+    id: 'SN-20', artUrl: './assets/card_sn20.svg', name: 'Aethelgard, Eternal Bastion', level: 3, type: 'Defense', atk: 1500, def: 3500, isPartnerEligible: true,
     dayText: 'Friendly cards on the field cannot be destroyed by card effects. Once per turn, gain 400 LP for each card you control on the field.',
-    nightText: 'May attack while in Horizontal (Defense) Position using its DEF stat as its ATK! When destroying an opponent card, return 1 card from your Underworld Zone to hand.',
+    nightText: 'May attack while in Horizontal (Defense) Position using its DEF stat as its ATK (deals 50% battle damage). When destroying an opponent card, return 1 card from Underworld Zone to hand.',
     hasDayActive: true
   },
   'SN-21': {
@@ -170,8 +170,8 @@ export const CARD_CATALOG = {
   },
   'SN-30': {
     id: 'SN-30', artUrl: './assets/card_sn30.svg', name: 'Chronovore, Architect of Eclipse', level: 3, type: 'Support', atk: 2400, def: 2700, isPartnerEligible: true,
-    dayText: 'On Field: All friendly cards have BOTH Day and Night Effects active simultaneously! Once per turn, return up to 2 cards from Underworld Zone to hand.',
-    nightText: 'On Field: Negate Night Effects of all opponent cards. Once per turn, send top 3 cards of opponent deck to Underworld Zone or destroy 1 opponent card.',
+    dayText: 'On Field: This card and 1 other friendly field card have BOTH Day and Night Effects active simultaneously. Once per turn, return 1 card from Underworld Zone to hand.',
+    nightText: 'On Field: Negate Night Effects of all opponent cards. Once per turn, send top 2 cards of opponent deck to Underworld Zone.',
     hasDayActive: true, hasNightActive: true
   },
   'SN-P1': {
@@ -204,55 +204,67 @@ export const CARD_CATALOG = {
     nightText: 'Immune to opponent Support card effects. When dealing battle damage to opponent, banish the top 2 cards of their deck.',
     hasDayActive: true
   },
-  // MYTHIC CREATURE PARTNER CARDS (SN-31 to SN-33)
+  // MYTHIC CREATURE PARTNER CARDS (SN-31 to SN-33 — v1.1 Balanced)
   'SN-31': {
     id: 'SN-31', name: 'Sol-Phoenix, Sovereign of Ash & Dawn', level: 3, type: 'Attack', atk: 3400, def: 1900,
     isPartnerEligible: true, mythicCreature: 'Celestial Phoenix', auraStyle: 'phoenix',
     artUrl: './assets/partner_sol_phoenix.jpg',
-    dayText: 'Once per turn, deal 700 Solar Burn damage to opponent LP and grant all friendly Attack-type cards +300 ATK until End Phase. If destroyed during Day, revive 1 Level 1 or Level 2 card from your Underworld Zone.',
-    nightText: 'Gains +400 ATK for each card in your Underworld Zone (max +1,200 ATK). When this card destroys an opponent card in battle, return 1 Level 0 or Level 1 card from your Underworld Zone to your hand.',
+    dayText: 'Once per turn, deal 500 Solar Burn damage to opponent LP and grant all friendly Attack-type cards +300 ATK until End Phase. If destroyed during Day, revive 1 Level 1 card from your Underworld Zone.',
+    nightText: 'Gains +400 ATK for each card in your Underworld Zone (max +800 ATK). When this card destroys an opponent card in battle, return 1 Level 0 or Level 1 card from your Underworld Zone to your hand.',
     hasDayActive: true
   },
   'SN-32': {
-    id: 'SN-32', name: 'Astral Leviathan, Abyssal Serpent', level: 3, type: 'Defense', atk: 1800, def: 3800,
+    id: 'SN-32', name: 'Astral Leviathan, Abyssal Serpent', level: 3, type: 'Defense', atk: 1800, def: 3500,
     isPartnerEligible: true, mythicCreature: 'Cosmic Leviathan', auraStyle: 'leviathan',
     artUrl: './assets/partner_astral_leviathan.jpg',
-    dayText: 'Opponent Attack-type cards lose 400 ATK during battle. Once per turn, switch up to 2 opponent Vertical (Attack) Position cards to Horizontal (Defense) Position.',
-    nightText: 'Whenever an opponent card attacks this Horizontal (Defense) card and takes counter-damage, mill top 3 cards of opponent deck to Underworld. Once per turn, draw 1 card and gain 400 LP.',
+    dayText: 'Opponent Attack-type cards lose 400 ATK during battle. Once per turn, switch 1 opponent Vertical (Attack) Position card to Horizontal (Defense) Position.',
+    nightText: 'Whenever an opponent card attacks this Horizontal (Defense) card and takes counter-damage, mill top 2 cards of opponent deck to Underworld. Once per turn, draw 1 card and gain 400 LP.',
     hasDayActive: true, hasNightActive: true
   },
   'SN-33': {
     id: 'SN-33', name: 'Eclipse Kitsune, Nine-Tailed Weaver', level: 3, type: 'Support', atk: 2500, def: 2600,
     isPartnerEligible: true, mythicCreature: 'Celestial Kitsune', auraStyle: 'kitsune',
     artUrl: './assets/partner_eclipse_kitsune.jpg',
-    dayText: 'Friendly Support-type cards gain +500 ATK. Once per turn, summon 1 Level 0 or Level 1 card from your Underworld Zone onto an open slot (may be sacrificed this turn, bypassing cooldown).',
-    nightText: 'Once per turn, switch the global Day/Night cycle until End Phase and banish the top 2 cards of your opponent deck.',
+    dayText: 'Friendly Support-type cards gain +500 ATK. Once per turn, summon 1 Level 0 card from your Underworld Zone onto an open slot (may be sacrificed this turn, bypassing cooldown).',
+    nightText: 'Once per turn, switch the global Day/Night cycle until End Phase and banish the top 1 card of your opponent deck.',
     hasDayActive: true, hasNightActive: true
   }
 };
 
+// Rebalanced v1.1 Starter Decks (40 cards each · 18 LV0 / 12 LV1 / 8 LV2 / 2 LV3)
 export const STARTER_DECKS = {
   A: {
-    name: 'Starter Deck A: Solar Recursion',
-    partner: 'SN-10',
+    name: 'Starter Deck A: Solar Recursion (17 ATK / 11 DEF / 12 SUP)',
+    partner: 'SN-31',
     cards: [
-      'SN-01','SN-01','SN-01', 'SN-02','SN-02','SN-02', 'SN-04','SN-04','SN-04',
-      'SN-11','SN-11','SN-11', 'SN-21','SN-21','SN-21', 'SN-22','SN-22','SN-22',
-      'SN-05','SN-05','SN-05', 'SN-06','SN-06','SN-06', 'SN-07','SN-07',
-      'SN-15','SN-15', 'SN-27','SN-27',
-      'SN-08','SN-08','SN-08', 'SN-09','SN-09', 'SN-28','SN-28','SN-28',
-      'SN-10','SN-10'
+      // Level 0 (18): 7 ATK, 6 DEF, 5 SUP
+      'SN-01','SN-01','SN-01', 'SN-02','SN-02', 'SN-04','SN-04',
+      'SN-11','SN-11','SN-11', 'SN-14','SN-14','SN-14',
+      'SN-21','SN-21','SN-21', 'SN-22','SN-22',
+      // Level 1 (12): 6 ATK, 3 DEF, 3 SUP
+      'SN-05','SN-05', 'SN-06','SN-06', 'SN-07','SN-07',
+      'SN-15','SN-15','SN-15', 'SN-27','SN-27','SN-27',
+      // Level 2 (8): 3 ATK, 2 DEF, 3 SUP
+      'SN-08','SN-08', 'SN-09', 'SN-18','SN-18', 'SN-28','SN-28','SN-28',
+      // Level 3 (2): 1 ATK, 1 SUP
+      'SN-10', 'SN-30'
     ]
   },
   B: {
-    name: 'Starter Deck B: Lunar Eclipse Control',
-    partner: 'SN-20',
+    name: 'Starter Deck B: Lunar Eclipse Control (11 ATK / 17 DEF / 12 SUP)',
+    partner: 'SN-32',
     cards: [
-      'SN-12','SN-12','SN-12', 'SN-13','SN-13','SN-13', 'SN-14','SN-14','SN-14',
-      'SN-03','SN-03','SN-03', 'SN-23','SN-23','SN-23', 'SN-24','SN-24','SN-24',
-      'SN-16','SN-16','SN-16', 'SN-17','SN-17','SN-17', 'SN-15','SN-15',
-      'SN-26','SN-26', 'SN-06','SN-06',
-      'SN-18','SN-18','SN-18', 'SN-19','SN-19','SN-19', 'SN-29','SN-29',
+      // Level 0 (18): 5 ATK, 8 DEF, 5 SUP
+      'SN-03','SN-03','SN-03', 'SN-04','SN-04',
+      'SN-12','SN-12','SN-12', 'SN-13','SN-13','SN-13', 'SN-14','SN-14',
+      'SN-23','SN-23','SN-23', 'SN-24','SN-24',
+      // Level 1 (12): 4 ATK, 6 DEF, 2 SUP
+      'SN-06','SN-06', 'SN-05','SN-05',
+      'SN-16','SN-16', 'SN-17','SN-17', 'SN-15','SN-15',
+      'SN-26','SN-26',
+      // Level 2 (8): 2 ATK, 3 DEF, 3 SUP
+      'SN-09','SN-09', 'SN-18','SN-18', 'SN-19', 'SN-29','SN-29','SN-29',
+      // Level 3 (2): 2 SUP
       'SN-30','SN-30'
     ]
   }

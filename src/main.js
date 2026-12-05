@@ -93,7 +93,10 @@ export function getCardEffectiveCycle(card) {
   const hasFriendlyChronovoreDay = p.field.some(
     c => c && c.id === 'SN-30' && c.effectsNegatedUntilTurn < G.turn && (c.overrideCycle || globalC) === 'DAY'
   );
-  if (hasFriendlyChronovoreDay) return 'BOTH';
+  if (hasFriendlyChronovoreDay) {
+    const otherAlly = p.field.find(c => c && c.id !== 'SN-30');
+    if (card.id === 'SN-30' || (otherAlly && card.uid === otherAlly.uid)) return 'BOTH';
+  }
   const cState = card.overrideCycle || globalC;
   if (cState === 'NIGHT') {
     const oppHasChronovoreNight = opp.field.some(
@@ -122,6 +125,12 @@ export function getEffectiveStats(card, combatTarget = null) {
   const ownerObj = G.players[card.owner];
   let atk = card.baseAtk + card.tempAtkMod;
   let def = card.baseDef + card.tempDefMod + card.permDefMod;
+
+  // v1.1 Global Celestial Surges
+  const globalC = getGlobalCycle();
+  if (globalC === 'DAY' && card.type === 'Attack') atk += 200;
+  if (globalC === 'NIGHT' && card.type === 'Defense') def += 200;
+
   const dayOn = isDayActiveFor(card);
   const nightOn = isNightActiveFor(card);
 
@@ -138,7 +147,7 @@ export function getEffectiveStats(card, combatTarget = null) {
   if (card.id === 'SN-P1' && dayOn && G.phase === 'BATTLE') atk += 600;
   if (card.id === 'SN-P2' && nightOn) def += 400;
   if (card.id === 'SN-P5' && dayOn) atk += ownerObj.underworld.filter(c => c.type === 'Attack').length * 500;
-  if (card.id === 'SN-31' && nightOn) atk += Math.min(1200, ownerObj.underworld.length * 400);
+  if (card.id === 'SN-31' && nightOn) atk += Math.min(800, ownerObj.underworld.length * 400);
 
   const oppObj = G.players[card.owner === 'PLAYER' ? 'AI' : 'PLAYER'];
   for (const ally of ownerObj.field) {
@@ -208,7 +217,8 @@ function canSummonCard(playerKey, card) {
     if (!p.field.some(s => s === null)) return { ok: false, reason: 'All 5 unified field slots are full.' };
     return { ok: true, requiredCount: 0, eligibleSlots: [] };
   }
-  const reqCount = card.level;
+  // v1.1: LV1 -> 1xLV0, LV2 -> 2xLV1, LV3/Partner -> 2xLV2
+  const reqCount = card.level === 3 ? 2 : card.level;
   const eligibleSlots = getEligibleSacrificeSlots(playerKey, card);
   let totalWeight = 0;
   for (const idx of eligibleSlots) totalWeight += getSacrificeWeight(p.field[idx], card);
@@ -246,6 +256,17 @@ function sendCardToUnderworldOrPartner(card, fromFieldSlot = null, wasBattleDest
     p.partnerInZone = true;
     card.position = 'VERTICAL';
     addLog(`⭐ ${card.name} returned face-up to ${card.owner === 'PLAYER' ? 'Your' : 'Rival'} Partner Zone!`);
+    if (card.id === 'SN-31' && getGlobalCycle() === 'DAY') {
+      const openIdx = p.field.findIndex(s => s === null);
+      const uwIdx = p.underworld.findIndex(c => c.level === 1);
+      if (openIdx !== -1 && uwIdx !== -1) {
+        const revived = p.underworld.splice(uwIdx, 1)[0];
+        revived.position = 'VERTICAL';
+        revived.turnSummoned = G.turn;
+        p.field[openIdx] = revived;
+        addLog(`🔥 Sol-Phoenix Rebirth (Day): Revived ${revived.name} (LV1) from Underworld!`);
+      }
+    }
     return;
   }
   p.underworld.push(card);
@@ -287,6 +308,15 @@ function checkLPVictory() {
   return false;
 }
 
+// v1.1 Damage-Trigger Momentum Draw: damaged player draws 1 card per opponent attack/damage-inflicting effect
+function inflictOpponentDamage(damagedPlayerKey, amount, sourceLabel) {
+  if (amount <= 0 || G.gameOver) return;
+  G.players[damagedPlayerKey].lp -= amount;
+  if (checkLPVictory()) return;
+  addLog(`🃏 Damage Draw! ${damagedPlayerKey === 'PLAYER' ? 'You' : 'AI Rival'} drew 1 card from taking ${amount} LP damage (${sourceLabel})!`);
+  drawCard(damagedPlayerKey, 1);
+}
+
 function executeSummon(playerKey, card, fromZone, handIndex, position, sacrificeSlots = []) {
   const p = G.players[playerKey];
   for (const sIdx of sacrificeSlots) {
@@ -320,14 +350,14 @@ function executeAttack(attackerOwner, attackerSlot, targetSlot = 'DIRECT') {
 
   attacker.attackedThisTurn = true;
   const atkStats = getEffectiveStats(attacker);
-  const atkVal = (attacker.id === 'SN-20' && isNightActiveFor(attacker) && attacker.position === 'HORIZONTAL')
-    ? atkStats.def : atkStats.atk;
+  const isAethelgardHoriz = attacker.id === 'SN-20' && isNightActiveFor(attacker) && attacker.position === 'HORIZONTAL';
+  const atkVal = isAethelgardHoriz ? atkStats.def : atkStats.atk;
 
   if (targetSlot === 'DIRECT') {
-    defPlayer.lp -= atkVal;
-    addLog(`⚔️ Direct Attack! ${attacker.name} dealt ${atkVal} LP damage!`);
+    const directDmg = isAethelgardHoriz ? Math.ceil(atkVal / 2) : atkVal;
+    addLog(`⚔️ Direct Attack! ${attacker.name} dealt ${directDmg} LP damage!`);
     if (scene3D) scene3D.triggerAttackAnim(attackerOwner, attackerSlot, defOwner, 2);
-    checkLPVictory();
+    inflictOpponentDamage(defOwner, directDmg, `${attacker.name} Direct Attack`);
     refreshAll();
     return;
   }
@@ -340,27 +370,31 @@ function executeAttack(attackerOwner, attackerSlot, targetSlot = 'DIRECT') {
   if (target.position === 'VERTICAL') {
     const diff = atkVal - defStats.atk;
     if (diff > 0) {
-      defPlayer.lp -= diff;
+      const dmg = isAethelgardHoriz ? Math.ceil(diff / 2) : diff;
       sendCardToUnderworldOrPartner(target, targetSlot, true);
-      addLog(`⚔️ ${attacker.name} destroyed ${target.name} (${diff} LP damage)!`);
+      addLog(`⚔️ ${attacker.name} destroyed ${target.name} (${dmg} LP damage)!`);
+      inflictOpponentDamage(defOwner, dmg, `${attacker.name} Attack`);
     } else if (diff === 0) {
       sendCardToUnderworldOrPartner(target, targetSlot, true);
       sendCardToUnderworldOrPartner(attacker, attackerSlot, true);
       addLog(`💥 Mutual destruction!`);
     } else {
-      atkPlayer.lp -= Math.abs(diff);
+      const recoil = Math.abs(diff);
       sendCardToUnderworldOrPartner(attacker, attackerSlot, true);
-      addLog(`🛡️ Counter-clash! ${attackerOwner} lost ${Math.abs(diff)} LP.`);
+      addLog(`🛡️ Counter-clash! ${attackerOwner} lost ${recoil} LP.`);
+      inflictOpponentDamage(attackerOwner, recoil, `${target.name} Clash`);
     }
   } else {
     const diff = atkVal - defStats.def;
     if (diff > 0) {
-      defPlayer.lp -= diff;
+      const dmg = isAethelgardHoriz ? Math.ceil(diff / 2) : diff;
       sendCardToUnderworldOrPartner(target, targetSlot, true);
-      addLog(`⚔️ ${attacker.name} breached Defense ${target.name} (${diff} LP damage)!`);
+      addLog(`⚔️ ${attacker.name} breached Defense ${target.name} (${dmg} LP damage)!`);
+      inflictOpponentDamage(defOwner, dmg, `${attacker.name} Breach`);
     } else if (diff < 0) {
-      atkPlayer.lp -= Math.abs(diff);
-      addLog(`🛡️ Defense Wall held! ${attackerOwner} took ${Math.abs(diff)} counter-damage.`);
+      const counterDmg = Math.ceil(Math.abs(diff) / 2);
+      addLog(`🛡️ Defense Wall held! ${attackerOwner} took ${counterDmg} LP (50% counter-damage).`);
+      inflictOpponentDamage(attackerOwner, counterDmg, `${target.name} Counter-Wall`);
     }
   }
   checkLPVictory();
@@ -374,9 +408,13 @@ function startTurn(playerKey, isFirstTurn = false) {
   G.pendingAttackSlot = null;
   G.selectedSource = null;
 
+  // v1.1 Staggered 2-Turn Day/Night Cycle (Day → Day → Night → Night)
   if (!isFirstTurn) {
     G.turn += 1;
-    G.baseCycle = G.baseCycle === 'DAY' ? 'NIGHT' : 'DAY';
+    const roundIdx = Math.floor((G.turn - 1) / 2);
+    G.baseCycle = (roundIdx % 2 === 0)
+      ? G.chosenStartCycle
+      : (G.chosenStartCycle === 'DAY' ? 'NIGHT' : 'DAY');
   }
   G.overrideCycle = null;
 
@@ -391,7 +429,12 @@ function startTurn(playerKey, isFirstTurn = false) {
     }
   });
 
-  if (!drawCard(playerKey, 1)) return;
+  // v1.1 Turn 1 Protection: first player skips Draw Phase on Turn 1
+  if (!isFirstTurn) {
+    if (!drawCard(playerKey, 1)) return;
+  } else {
+    addLog(`🛡️ Turn 1 Protection: Opening player skips Turn 1 Draw & Battle Phase.`);
+  }
   G.phase = 'MAIN1';
   refreshAll();
 
@@ -405,6 +448,10 @@ function startTurn(playerKey, isFirstTurn = false) {
           const pos = c.type === 'Defense' ? 'HORIZONTAL' : 'VERTICAL';
           executeSummon('AI', c, 'HAND', i, pos, chk.eligibleSlots.slice(0, chk.requiredCount));
         }
+      }
+      if (G.turn === 1) {
+        startTurn('PLAYER', false);
+        return;
       }
       G.phase = 'BATTLE';
       ai.field.forEach((atkCard, idx) => {
@@ -434,6 +481,7 @@ function syncUI() {
   const plr = G.players.PLAYER;
   const ai = G.players.AI;
   const cycle = getGlobalCycle();
+  const cycleStep = ((G.turn - 1) % 2) + 1;
 
   document.getElementById('plr-lp').textContent = `${plr.lp} LP`;
   document.getElementById('opp-lp').textContent = `${ai.lp} LP`;
@@ -442,7 +490,7 @@ function syncUI() {
   document.getElementById('plr-uw-count').textContent = plr.underworld.length;
   document.getElementById('opp-uw-count').textContent = ai.underworld.length;
   document.getElementById('plr-hand-count').textContent = plr.hand.length;
-  document.getElementById('cycle-label').textContent = `${cycle === 'DAY' ? '☀️' : '🌙'} ${cycle} PHASE · T${G.turn}`;
+  document.getElementById('cycle-label').textContent = `${cycle === 'DAY' ? '☀️' : '🌙'} ${cycle} (${cycleStep}/2) · T${G.turn}`;
 
   const handContainer = document.getElementById('hand-container');
   handContainer.innerHTML = '';
@@ -521,8 +569,11 @@ window.addEventListener('DOMContentLoaded', () => {
   );
 
   document.getElementById('btn-next-phase').addEventListener('click', () => {
-    if (G.phase === 'MAIN1') { G.phase = 'BATTLE'; refreshAll(); }
-    else if (G.phase === 'BATTLE') { G.phase = 'MAIN2'; refreshAll(); }
+    if (G.phase === 'MAIN1') {
+      if (G.turn === 1) { startTurn('AI', false); return; }
+      G.phase = 'BATTLE';
+      refreshAll();
+    } else if (G.phase === 'BATTLE') { G.phase = 'MAIN2'; refreshAll(); }
     else startTurn('AI', false);
   });
   document.getElementById('btn-end-turn').addEventListener('click', () => startTurn('AI', false));
