@@ -4750,6 +4750,26 @@
     // =========================================================================
     // 7. PRE-GAME SETUP, COIN FLIP & CODEX / UNDERWORLD MODALS
     // =========================================================================
+    function drawOpeningHandWithLevel0Guarantee(playerKey, handSize = 5) {
+      const p = G.players[playerKey];
+      drawCard(playerKey, handSize, false);
+      if (!p.hand.some(c => c.level === 0)) {
+        const lv0Indices = [];
+        p.deck.forEach((c, idx) => {
+          if (c.level === 0) lv0Indices.push(idx);
+        });
+        if (lv0Indices.length > 0 && p.hand.length > 0) {
+          const pickDeckIdx = lv0Indices[Math.floor(Math.random() * lv0Indices.length)];
+          const swapHandIdx = Math.floor(Math.random() * p.hand.length);
+          const guaranteedLv0 = p.deck.splice(pickDeckIdx, 1)[0];
+          const returnedCard = p.hand.splice(swapHandIdx, 1, guaranteedLv0)[0];
+          p.deck.push(returnedCard);
+          p.deck = shuffle(p.deck);
+          addLog(`🃏 Opening Hand Guarantee: Ensured at least 1 Level 0 card for ${playerKey === 'PLAYER' ? 'You' : 'AI Rival'} & reshuffled deck.`);
+        }
+      }
+    }
+
     function initMatchFromSetup() {
       G.turn = 1;
       G.baseCycle = G.chosenStartCycle;
@@ -4798,9 +4818,9 @@
       addLog(`🌟 PRE-GAME REVEAL: You revealed Partner [${plr.partner.name}] vs Rival Partner [${ai.partner.name}]!`);
       addLog(`🪙 Coin Flip: Match begins in ${G.baseCycle} Phase · ${G.activePlayer === 'PLAYER' ? 'You go First' : 'AI Rival goes First'}.`);
 
-      // Draw initial 5-card hands
-      drawCard('PLAYER', 5, false);
-      drawCard('AI', 5, false);
+      // Draw initial 5-card hands (shuffled deck, guaranteed at least 1 Level 0 card on Turn 1)
+      drawOpeningHandWithLevel0Guarantee('PLAYER', 5);
+      drawOpeningHandWithLevel0Guarantee('AI', 5);
 
       inspectCard(plr.partner, 'Revealed Face-Up in Your Partner Zone');
       startTurn(G.activePlayer, true);

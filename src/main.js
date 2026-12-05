@@ -529,6 +529,25 @@ function syncUI() {
   });
 }
 
+function drawOpeningHandWithLevel0Guarantee(playerKey, handSize = 5) {
+  const p = G.players[playerKey];
+  drawCard(playerKey, handSize);
+  if (!p.hand.some(c => c.level === 0)) {
+    const lv0Indices = [];
+    p.deck.forEach((c, idx) => {
+      if (c.level === 0) lv0Indices.push(idx);
+    });
+    if (lv0Indices.length > 0 && p.hand.length > 0) {
+      const pickDeckIdx = lv0Indices[Math.floor(Math.random() * lv0Indices.length)];
+      const swapHandIdx = Math.floor(Math.random() * p.hand.length);
+      const guaranteedLv0 = p.deck.splice(pickDeckIdx, 1)[0];
+      const returnedCard = p.hand.splice(swapHandIdx, 1, guaranteedLv0)[0];
+      p.deck.push(returnedCard);
+      p.deck = shuffle(p.deck);
+    }
+  }
+}
+
 function initMatch() {
   const plrDeck = shuffle(STARTER_DECKS[G.selectedDeckKey].cards);
   const aiKey = G.selectedDeckKey === 'A' ? 'B' : 'A';
@@ -556,8 +575,8 @@ function initMatch() {
   G.players.AI.partner.isPartner = true;
   G.players.AI.partnerInZone = true;
 
-  drawCard('PLAYER', 5);
-  drawCard('AI', 5);
+  drawOpeningHandWithLevel0Guarantee('PLAYER', 5);
+  drawOpeningHandWithLevel0Guarantee('AI', 5);
   inspectCard(G.players.PLAYER.partner);
   startTurn('PLAYER', true);
 }
