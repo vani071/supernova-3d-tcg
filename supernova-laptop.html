@@ -199,6 +199,9 @@
         <!-- Turn Phase Action Controls -->
         <div class="pointer-events-auto flex flex-col items-end gap-1.5">
           <div class="flex items-center gap-1.5">
+            <button id="btn-undo-summon" class="hidden px-2.5 py-1.5 rounded font-semibold text-xs bg-amber-500/20 text-amber-300 border border-amber-400/70 hover:bg-amber-500/30 cursor-pointer shadow" title="Undo your last accidental summon and re-choose">
+              ↩ Redo Summon
+            </button>
             <button id="btn-next-phase" class="px-3 py-1.5 rounded font-semibold text-xs bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shadow">
               Enter Battle Phase →
             </button>
@@ -1623,6 +1626,7 @@
       selectedSource: null,    // { zone: 'HAND'|'FIELD'|'PARTNER', index, owner, card }
       pendingSummon: null,     // { card, fromZone: 'HAND'|'PARTNER', handIndex, position: 'VERTICAL'|'HORIZONTAL', requiredLevel, requiredCount, selectedSlots: [] }
       pendingAttackSlot: null, // slot index of attacking card on player field
+      summonUndoStack: [],     // Snapshot stack for Redo Summon (accidental summon undo)
 
       players: {
         PLAYER: {
@@ -2010,10 +2014,49 @@
       drawCard(damagedPlayerKey, 1, false);
     }
 
+    // Snapshot-based Redo Summon: lets player cleanly undo an accidental summon (including sacrifices & on-summon effects)
+    function saveSummonUndoSnapshot(card, fromZone) {
+      const snapshot = {
+        overrideCycle: G.overrideCycle,
+        players: JSON.parse(JSON.stringify(G.players))
+      };
+      G.summonUndoStack.push({
+        cardUid: card.uid,
+        cardName: card.name,
+        fromZone,
+        snapshot
+      });
+    }
+
+    function undoLastSummon() {
+      if (G.gameOver || G.activePlayer !== 'PLAYER' || (G.phase !== 'MAIN1' && G.phase !== 'MAIN2')) return false;
+      if (!G.summonUndoStack || G.summonUndoStack.length === 0) return false;
+
+      const entry = G.summonUndoStack.pop();
+      G.overrideCycle = entry.snapshot.overrideCycle;
+      G.players = entry.snapshot.players;
+      G.selectedSource = null;
+      G.pendingSummon = null;
+      G.pendingAttackSlot = null;
+
+      const dest = entry.fromZone === 'PARTNER' ? 'Partner Zone' : 'your Hand';
+      const msg = `Returned ${entry.cardName} to ${dest} (any sacrifices & on-summon effects restored).`;
+      addLog(`↩ Redo Summon: ${msg}`);
+      showEffectToast('↩ REDO SUMMON', msg, 'HAND');
+      update3DCelestialCycle();
+      rebuild3DBoard();
+      syncUI();
+      return true;
+    }
+
     // Execute Summon (Level 0 direct or Level 1-3 Sacrifice Summon, including Partner Card)
     function executeSummon(playerKey, card, fromZone, handIndex, position, sacrificeSlots = []) {
       const p = G.players[playerKey];
       const opp = G.players[playerKey === 'PLAYER' ? 'AI' : 'PLAYER'];
+
+      if (playerKey === 'PLAYER') {
+        saveSummonUndoSnapshot(card, fromZone);
+      }
 
       // Process sacrifices first
       let mirrorShardTriggered = false;
@@ -3006,6 +3049,7 @@
       G.pendingSummon = null;
       G.pendingAttackSlot = null;
       G.selectedSource = null;
+      G.summonUndoStack = [];
 
       // 1. Cycle & Start Phase: v1.1 Staggered 2-Turn Cycle (Day → Day → Night → Night)
       if (!isFirstTurnOfMatch) {
@@ -3058,6 +3102,7 @@
       if (G.gameOver || G.activePlayer !== 'PLAYER') return;
       G.pendingSummon = null;
       G.pendingAttackSlot = null;
+      G.summonUndoStack = [];
 
       if (G.phase === 'MAIN1') {
         // v1.1 Turn 1 Protection: Battle Phase is skipped on Turn 1
@@ -4498,8 +4543,21 @@
       // Banner & Phase Button
       const btnNextPhase = document.getElementById('btn-next-phase');
       const btnEndTurn = document.getElementById('btn-end-turn');
+      const btnUndoSummon = document.getElementById('btn-undo-summon');
       const bTitle = document.getElementById('banner-title');
       const bSub = document.getElementById('banner-sub');
+
+      const canRedoSummon = !G.gameOver && G.activePlayer === 'PLAYER' && (G.phase === 'MAIN1' || G.phase === 'MAIN2') && G.summonUndoStack.length > 0;
+      if (btnUndoSummon) {
+        if (canRedoSummon) {
+          const last = G.summonUndoStack[G.summonUndoStack.length - 1];
+          btnUndoSummon.classList.remove('hidden');
+          btnUndoSummon.textContent = `↩ Redo Summon`;
+          btnUndoSummon.title = `Undo summoning ${last.cardName} and return it to ${last.fromZone === 'PARTNER' ? 'Partner Zone' : 'your Hand'}`;
+        } else {
+          btnUndoSummon.classList.add('hidden');
+        }
+      }
 
       if (G.activePlayer === 'AI') {
         btnNextPhase.disabled = true;
@@ -4712,6 +4770,12 @@
           if (nightReady) {
             btnsEl.appendChild(createActionButton('🌙 Activate Night Effect', 'bg-sky-400 text-slate-950 font-bold shadow', () => {
               activateFieldEffect('PLAYER', index, 'NIGHT');
+            }));
+          }
+          const lastSummon = G.summonUndoStack.length > 0 ? G.summonUndoStack[G.summonUndoStack.length - 1] : null;
+          if (lastSummon && lastSummon.cardUid === card.uid) {
+            btnsEl.appendChild(createActionButton('↩ Redo Summon', 'bg-amber-500/20 text-amber-300 border border-amber-400/70 font-semibold', () => {
+              undoLastSummon();
             }));
           }
         }
@@ -5208,6 +5272,9 @@
         runCosmicLoader('MATCH', () => initMatchFromSetup());
       });
 
+      document.getElementById('btn-undo-summon').addEventListener('click', () => {
+        undoLastSummon();
+      });
       document.getElementById('btn-next-phase').addEventListener('click', advancePhase);
       document.getElementById('btn-end-turn').addEventListener('click', () => {
         if (G.activePlayer === 'PLAYER' && !G.gameOver) endTurn();
