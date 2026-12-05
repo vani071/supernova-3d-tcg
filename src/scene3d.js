@@ -110,53 +110,240 @@ export class SupernovaScene3D {
     createSlotPedestal(6.7, AI_Z + 1.55, 0x7209b7, { type: 'UW_ZONE', owner: 'AI' });
   }
 
+  createNebulaSkyTexture(mode) {
+    const cvs = document.createElement('canvas');
+    cvs.width = 512;
+    cvs.height = 256;
+    const ctx = cvs.getContext('2d');
+    const bg = ctx.createLinearGradient(0, 0, 512, 256);
+    if (mode === 'DAY') {
+      bg.addColorStop(0, '#070a1c');
+      bg.addColorStop(0.5, '#191330');
+      bg.addColorStop(1, '#090b18');
+    } else {
+      bg.addColorStop(0, '#02040d');
+      bg.addColorStop(0.5, '#09122d');
+      bg.addColorStop(1, '#040614');
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 256);
+    const clouds = mode === 'DAY'
+      ? [[115, 92, 120, 'rgba(245,158,11,0.32)'], [260, 125, 155, 'rgba(236,72,153,0.22)'], [390, 95, 130, 'rgba(56,189,248,0.25)'], [256, 128, 95, 'rgba(253,224,71,0.26)']]
+      : [[110, 95, 130, 'rgba(56,189,248,0.34)'], [260, 120, 160, 'rgba(124,58,237,0.30)'], [395, 100, 135, 'rgba(16,185,129,0.24)'], [256, 132, 95, 'rgba(96,165,250,0.28)']];
+    for (const [cx, cy, r, col] of clouds) {
+      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+      g.addColorStop(0, col);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 256);
+    }
+    for (let i = 0; i < 240; i++) {
+      const sx = (Math.sin(i * 127.1) * 0.5 + 0.5) * 512;
+      const sy = (Math.sin(i * 311.7) * 0.5 + 0.5) * 256;
+      ctx.fillStyle = i % 5 === 0 ? '#fde68a' : (i % 3 === 0 ? '#bae6fd' : '#ffffff');
+      ctx.globalAlpha = 0.45 + (i % 6) * 0.09;
+      ctx.beginPath();
+      ctx.arc(sx, sy, (i % 7 === 0) ? 1.8 : 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    return new THREE.CanvasTexture(cvs);
+  }
+
+  createPlanetTexture(c1, c2, c3, bandColor) {
+    const cvs = document.createElement('canvas');
+    cvs.width = 256;
+    cvs.height = 128;
+    const ctx = cvs.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, c1); g.addColorStop(0.45, c2); g.addColorStop(1, c3);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.fillStyle = bandColor;
+    for (let y = 14; y < 118; y += 18) {
+      ctx.globalAlpha = 0.24;
+      ctx.fillRect(0, y, 256, 7);
+    }
+    ctx.globalAlpha = 1;
+    return new THREE.CanvasTexture(cvs);
+  }
+
   buildCelestialBodies() {
-    const orbGeom = new THREE.SphereGeometry(1.15, 28, 20);
-    const orbMat = new THREE.MeshBasicMaterial({ color: 0xffbe3d });
-    this.sunMesh = new THREE.Mesh(orbGeom, orbMat);
-    this.sunMesh.position.set(0, 4.1, -6.4);
+    this.floatingAsteroids = [];
+    this.spaceComets = [];
+
+    this.nebulaDayTex = this.createNebulaSkyTexture('DAY');
+    this.nebulaNightTex = this.createNebulaSkyTexture('NIGHT');
+    this.nebulaBackdropMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(96, 48),
+      new THREE.MeshBasicMaterial({ map: this.nebulaDayTex })
+    );
+    this.nebulaBackdropMesh.position.set(0, 7.2, -34);
+    this.celestialGroup.add(this.nebulaBackdropMesh);
+
+    this.sunMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1.35, 28, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffbe3d })
+    );
+    this.sunMesh.position.set(0, 4.7, -8.8);
     this.celestialGroup.add(this.sunMesh);
 
-    const ringGeom = new THREE.RingGeometry(1.45, 1.72, 42);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffdf7a, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
-    this.moonRingMesh = new THREE.Mesh(ringGeom, ringMat);
-    this.moonRingMesh.position.set(0, 4.1, -6.4);
-    this.moonRingMesh.rotation.x = 0.55;
+    this.sunCoronaMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1.82, 22, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.22 })
+    );
+    this.sunCoronaMesh.position.set(0, 4.7, -8.8);
+    this.celestialGroup.add(this.sunCoronaMesh);
+
+    this.moonRingMesh = new THREE.Mesh(
+      new THREE.RingGeometry(1.95, 2.22, 42),
+      new THREE.MeshBasicMaterial({ color: 0xffdf7a, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+    );
+    this.moonRingMesh.position.set(0, 4.7, -8.8);
+    this.moonRingMesh.rotation.x = 0.62;
     this.celestialGroup.add(this.moonRingMesh);
 
-    const starCount = 260;
-    const positions = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 42;
-      positions[i * 3 + 1] = Math.random() * 14 - 1;
-      positions[i * 3 + 2] = -7 - Math.random() * 18;
+    this.moonRingMesh2 = new THREE.Mesh(
+      new THREE.RingGeometry(2.55, 2.72, 44),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+    );
+    this.moonRingMesh2.position.set(0, 4.7, -8.8);
+    this.moonRingMesh2.rotation.x = -0.78;
+    this.moonRingMesh2.rotation.y = 0.4;
+    this.celestialGroup.add(this.moonRingMesh2);
+
+    this.moonRingMesh3 = new THREE.Mesh(
+      new THREE.RingGeometry(3.25, 3.36, 48),
+      new THREE.MeshBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.34, side: THREE.DoubleSide })
+    );
+    this.moonRingMesh3.position.set(0, 4.7, -8.8);
+    this.moonRingMesh3.rotation.x = 1.1;
+    this.moonRingMesh3.rotation.y = -0.35;
+    this.celestialGroup.add(this.moonRingMesh3);
+
+    // Ringed Gas Giant
+    this.ringedPlanetGroup = new THREE.Group();
+    this.ringedPlanetGroup.position.set(-12.2, 6.8, -16.5);
+    this.ringedPlanetGroup.add(new THREE.Mesh(
+      new THREE.SphereGeometry(2.05, 24, 18),
+      new THREE.MeshStandardMaterial({ map: this.createPlanetTexture('#7c2d12', '#d97706', '#3b0764', '#fef08a') })
+    ));
+    const saturnRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.55, 3.55, 40),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+    );
+    saturnRing.rotation.x = Math.PI / 2 - 0.32;
+    saturnRing.rotation.y = 0.25;
+    this.ringedPlanetGroup.add(saturnRing);
+    this.celestialGroup.add(this.ringedPlanetGroup);
+
+    // Astral Ice Planet + Orbiting Moon
+    this.icePlanetGroup = new THREE.Group();
+    this.icePlanetGroup.position.set(12.8, 5.8, -15.2);
+    this.icePlanetGroup.add(new THREE.Mesh(
+      new THREE.SphereGeometry(1.55, 24, 18),
+      new THREE.MeshStandardMaterial({ map: this.createPlanetTexture('#0c4a6e', '#0284c7', '#1e1b4b', '#a5f3fc') })
+    ));
+    this.orbitingMoonMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+    );
+    this.orbitingMoonMesh.position.set(2.45, 0.3, 0);
+    this.icePlanetGroup.add(this.orbitingMoonMesh);
+    this.celestialGroup.add(this.icePlanetGroup);
+
+    // Orbital Under-Ring beneath Battlefield Table
+    this.arenaOrbitRingMesh = new THREE.Mesh(
+      new THREE.RingGeometry(9.8, 10.35, 56),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+    );
+    this.arenaOrbitRingMesh.rotation.x = -Math.PI / 2;
+    this.arenaOrbitRingMesh.position.set(0, -0.45, 0);
+    this.celestialGroup.add(this.arenaOrbitRingMesh);
+
+    // Floating Space Crystals & Asteroids
+    const spots = [
+      [-11.8, 1.2, -5.2, 0.55], [-13.4, -0.5, 1.8, 0.68], [-10.8, 2.4, 5.4, 0.42],
+      [11.8, 1.5, -5.8, 0.62], [13.2, -0.3, 2.1, 0.52], [10.6, 2.2, 5.8, 0.45],
+      [-7.5, 3.6, -11.5, 0.48], [7.8, 3.9, -11.8, 0.54]
+    ];
+    spots.forEach(([ax, ay, az, sc], idx) => {
+      const isCrystal = idx % 2 === 0;
+      const geom = isCrystal ? new THREE.CylinderGeometry(0.05, sc * 0.65, sc * 2.1, 6) : new THREE.BoxGeometry(sc, sc * 0.82, sc * 0.92);
+      const mat = new THREE.MeshStandardMaterial({ color: isCrystal ? (idx % 4 === 0 ? 0x38bdf8 : 0x34d399) : 0x475569 });
+      const rock = new THREE.Mesh(geom, mat);
+      rock.position.set(ax, ay, az);
+      rock.userData = { baseY: ay, speed: 0.0004 + (idx % 4) * 0.00025, phase: idx * 1.1 };
+      this.celestialGroup.add(rock);
+      this.floatingAsteroids.push(rock);
+    });
+
+    // Multi-Layer Deep-Space Starfield
+    const makeLayer = (count, sx, sy, zStart, zDepth, color, size, opacity) => {
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * sx;
+        positions[i * 3 + 1] = Math.random() * sy - 4;
+        positions[i * 3 + 2] = zStart - Math.random() * zDepth;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      const pts = new THREE.Points(g, new THREE.PointsMaterial({ color, size, transparent: true, opacity }));
+      this.celestialGroup.add(pts);
+      return pts;
+    };
+    this.starFieldPoints = makeLayer(420, 76, 30, -6, 25, 0xdbeafe, 0.16, 0.85);
+    this.goldStarPoints = makeLayer(180, 66, 26, -7, 23, 0xfde68a, 0.22, 0.72);
+    this.nebulaStarPoints = makeLayer(140, 60, 24, -8, 22, 0xc084fc, 0.26, 0.55);
+
+    // Shooting Comets
+    for (let i = 0; i < 3; i++) {
+      const comet = new THREE.Group();
+      comet.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: i === 0 ? 0xfef08a : 0x7dd3fc })));
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.11, 2.4, 6), new THREE.MeshBasicMaterial({ color: i === 0 ? 0xf59e0b : 0x38bdf8, transparent: true, opacity: 0.55 }));
+      tail.rotation.z = Math.PI / 2;
+      tail.position.set(-1.2, 0, 0);
+      comet.add(tail);
+      comet.rotation.z = -0.25;
+      comet.userData = { offset: i * 4200, period: 12000 + i * 3500, startY: 8.5 + i * 2.2, z: -18 - i * 3.5 };
+      this.celestialGroup.add(comet);
+      this.spaceComets.push(comet);
     }
-    const starGeom = new THREE.BufferGeometry();
-    starGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    const starMat = new THREE.PointsMaterial({ color: 0xaaccff, size: 0.16, transparent: true, opacity: 0.8 });
-    this.starFieldPoints = new THREE.Points(starGeom, starMat);
-    this.celestialGroup.add(this.starFieldPoints);
   }
 
   updateCelestialCycle(cycle) {
     if (cycle === 'DAY') {
-      this.scene.background.setHex(0x11192e);
+      this.scene.background.setHex(0x0b1024);
       this.ambientLight.color.setHex(0xfff1d0);
       this.ambientLight.intensity = 0.9;
       this.dirLight.color.setHex(0xffcf6e);
       this.dirLight.intensity = 1.2;
       this.pointLight.color.setHex(0xff9f38);
-      this.sunMesh.material.color.setHex(0xffb733);
-      this.moonRingMesh.material.color.setHex(0xffe484);
+      if (this.sunMesh) this.sunMesh.material.color.setHex(0xffb733);
+      if (this.sunCoronaMesh) this.sunCoronaMesh.material.color.setHex(0xfde047);
+      if (this.moonRingMesh) this.moonRingMesh.material.color.setHex(0xffe484);
+      if (this.moonRingMesh2) this.moonRingMesh2.material.color.setHex(0xf97316);
+      if (this.arenaOrbitRingMesh) this.arenaOrbitRingMesh.material.color.setHex(0xf59e0b);
+      if (this.nebulaBackdropMesh && this.nebulaDayTex) {
+        this.nebulaBackdropMesh.material.map = this.nebulaDayTex;
+        this.nebulaBackdropMesh.material.needsUpdate = true;
+      }
     } else {
-      this.scene.background.setHex(0x060913);
+      this.scene.background.setHex(0x040712);
       this.ambientLight.color.setHex(0x7c98d6);
       this.ambientLight.intensity = 0.7;
       this.dirLight.color.setHex(0x62b6ff);
       this.dirLight.intensity = 1.0;
       this.pointLight.color.setHex(0x38bdf8);
-      this.sunMesh.material.color.setHex(0x38bdf8);
-      this.moonRingMesh.material.color.setHex(0x93c5fd);
+      if (this.sunMesh) this.sunMesh.material.color.setHex(0x38bdf8);
+      if (this.sunCoronaMesh) this.sunCoronaMesh.material.color.setHex(0x818cf8);
+      if (this.moonRingMesh) this.moonRingMesh.material.color.setHex(0x93c5fd);
+      if (this.moonRingMesh2) this.moonRingMesh2.material.color.setHex(0x34d399);
+      if (this.arenaOrbitRingMesh) this.arenaOrbitRingMesh.material.color.setHex(0x38bdf8);
+      if (this.nebulaBackdropMesh && this.nebulaNightTex) {
+        this.nebulaBackdropMesh.material.map = this.nebulaNightTex;
+        this.nebulaBackdropMesh.material.needsUpdate = true;
+      }
     }
   }
 
@@ -607,8 +794,49 @@ export class SupernovaScene3D {
   }
 
   animate(now) {
-    if (this.moonRingMesh) this.moonRingMesh.rotation.z = now * 0.0005;
-    if (this.starFieldPoints) this.starFieldPoints.rotation.y = now * 0.00005;
+    if (this.sunCoronaMesh) {
+      const pulse = 1 + Math.sin(now * 0.0022) * 0.06;
+      this.sunCoronaMesh.scale.set(pulse, pulse, pulse);
+    }
+    if (this.moonRingMesh) this.moonRingMesh.rotation.z = now * 0.00045;
+    if (this.moonRingMesh2) {
+      this.moonRingMesh2.rotation.z = -now * 0.00032;
+      this.moonRingMesh2.rotation.y = 0.4 + Math.sin(now * 0.0003) * 0.25;
+    }
+    if (this.moonRingMesh3) this.moonRingMesh3.rotation.z = now * 0.00022;
+    if (this.ringedPlanetGroup) {
+      this.ringedPlanetGroup.rotation.y = now * 0.00018;
+      this.ringedPlanetGroup.position.y = 6.8 + Math.sin(now * 0.0007) * 0.28;
+    }
+    if (this.icePlanetGroup) {
+      this.icePlanetGroup.rotation.y = -now * 0.00022;
+      this.icePlanetGroup.position.y = 5.8 + Math.cos(now * 0.0008) * 0.24;
+    }
+    if (this.orbitingMoonMesh) {
+      const a = now * 0.0011;
+      this.orbitingMoonMesh.position.set(Math.cos(a) * 2.45, Math.sin(a * 0.7) * 0.45, Math.sin(a) * 2.45);
+    }
+    if (this.arenaOrbitRingMesh) this.arenaOrbitRingMesh.rotation.z = now * 0.00018;
+    for (const rock of (this.floatingAsteroids || [])) {
+      const ud = rock.userData;
+      rock.rotation.x = now * ud.speed + ud.phase;
+      rock.rotation.y = now * ud.speed * 1.3 + ud.phase;
+      rock.position.y = ud.baseY + Math.sin(now * 0.0012 + ud.phase) * 0.32;
+    }
+    for (const comet of (this.spaceComets || [])) {
+      const ud = comet.userData;
+      const cycleT = ((now + ud.offset) % ud.period) / ud.period;
+      if (cycleT < 0.28) {
+        const p = cycleT / 0.28;
+        comet.visible = true;
+        comet.position.set(-28 + p * 56, ud.startY - p * 8.5, ud.z);
+      } else {
+        comet.visible = false;
+      }
+    }
+    if (this.starFieldPoints) this.starFieldPoints.rotation.y = now * 0.00004;
+    if (this.goldStarPoints) this.goldStarPoints.rotation.y = -now * 0.00006;
+    if (this.nebulaStarPoints) this.nebulaStarPoints.rotation.y = now * 0.00008;
     for (const aura of this.mythicAuraGroups) {
       aura.rotation.y = now * 0.0009;
       aura.position.y = 0.44 + Math.sin(now * 0.0025) * 0.09;

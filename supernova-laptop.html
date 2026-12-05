@@ -47,9 +47,57 @@
       transform: translateY(-14px) scale(1.05);
       z-index: 40;
     }
+    @keyframes orbitSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes orbitSpinRev {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+    @keyframes starPulse {
+      0%, 100% { transform: scale(0.92); opacity: 0.85; filter: drop-shadow(0 0 12px rgba(251,191,36,0.75)); }
+      50% { transform: scale(1.1); opacity: 1; filter: drop-shadow(0 0 28px rgba(56,189,248,0.9)); }
+    }
+    .loader-orbit-cw { animation: orbitSpin 7s linear infinite; }
+    .loader-orbit-ccw { animation: orbitSpinRev 4.8s linear infinite; }
+    .loader-star-pulse { animation: starPulse 2.2s ease-in-out infinite; }
+    #loader-screen {
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+    #loader-screen.loader-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 w-full h-screen flex flex-col overflow-hidden">
+
+  <!-- COSMIC 3D LOADER SCREEN -->
+  <div id="loader-screen" class="fixed inset-0 z-[70] flex flex-col items-center justify-center p-6 text-slate-100" style="background: radial-gradient(circle at 50% 42%, #131d3a 0%, #070b18 55%, #03050c 100%);">
+    <div class="relative w-32 h-32 flex items-center justify-center mb-6">
+      <div class="loader-orbit-cw absolute inset-0 rounded-full border-2 border-amber-400/50 border-t-amber-300 border-r-transparent"></div>
+      <div class="loader-orbit-ccw absolute inset-3 rounded-full border-2 border-sky-400/55 border-b-sky-300 border-l-transparent"></div>
+      <div class="loader-orbit-cw absolute inset-6 rounded-full border border-emerald-400/45 border-dashed"></div>
+      <div class="loader-star-pulse w-12 h-12 rounded-full flex items-center justify-center text-2xl font-bold text-amber-200" style="background: radial-gradient(circle, #fef08a 0%, #f59e0b 55%, rgba(180,83,9,0.2) 100%);">
+        ✦
+      </div>
+    </div>
+    <div class="text-center space-y-1.5 max-w-sm w-full">
+      <div class="text-xl font-bold tracking-[0.26em] text-amber-200 uppercase">SUPERNOVA 3D</div>
+      <div id="loader-subtitle" class="text-xs font-mono tracking-wider text-sky-300/90 uppercase">Celestial Tactical Trading Card Game · v1.1</div>
+      <div class="pt-4 space-y-2">
+        <div class="w-full h-2 rounded-full bg-slate-800/90 border border-slate-700/80 overflow-hidden">
+          <div id="loader-progress-bar" class="h-full rounded-full transition-all duration-200" style="width: 12%; background: linear-gradient(90deg, #f59e0b 0%, #38bdf8 60%, #34d399 100%);"></div>
+        </div>
+        <div class="flex items-center justify-between font-mono text-[11px] text-slate-400">
+          <span id="loader-status-text">Igniting Cosmic Nebula...</span>
+          <span id="loader-percent" class="text-amber-300 font-bold">12%</span>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- TOP TELEMETRY & CELESTIAL CYCLE BAR -->
   <header class="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[var(--card)] border-b border-[var(--border)] text-xs shrink-0">
@@ -301,6 +349,38 @@
             </div>
             <p class="text-[var(--muted-foreground)]">High-DEF Horizontal walls, counter-damage reflection, and Deck-Out mill strategy.</p>
           </button>
+        </div>
+
+        <!-- Live Interactive Deck Preview Window -->
+        <div id="deck-preview-window" class="rounded-lg border border-[var(--border)] bg-[var(--background)] overflow-hidden">
+          <div class="px-3 py-2 border-b border-[var(--card-border)] bg-[var(--card)]/70 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span class="font-bold text-xs text-amber-300" id="deck-preview-title">Deck Preview: Starter Deck A</span>
+              <span id="deck-preview-curve" class="font-mono text-[11px] text-[var(--muted-foreground)]">40 Cards · LV0: 18 · LV1: 12 · LV2: 8 · LV3: 2</span>
+            </div>
+            <div class="flex items-center gap-1 font-mono text-[11px]" id="deck-preview-filters">
+              <button type="button" data-filter="ALL" class="deck-filter-btn px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer">ALL</button>
+              <button type="button" data-filter="Attack" class="deck-filter-btn px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] cursor-pointer">ATK</button>
+              <button type="button" data-filter="Defense" class="deck-filter-btn px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] cursor-pointer">DEF</button>
+              <button type="button" data-filter="Support" class="deck-filter-btn px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] cursor-pointer">SUP</button>
+            </div>
+          </div>
+
+          <div id="deck-preview-grid" class="p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto"></div>
+
+          <!-- Selected Card Spotlight inside Deck Preview -->
+          <div id="deck-preview-detail" class="px-3 py-2.5 border-t border-[var(--card-border)] bg-[var(--card)]/50 flex flex-col sm:flex-row gap-3 items-start">
+            <img id="dp-detail-img" class="w-16 h-22 rounded object-cover object-top border border-[var(--border)] bg-black shrink-0" alt="Selected card preview" />
+            <div class="min-w-0 flex-1 space-y-1 text-[11px]">
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <span id="dp-detail-name" class="font-bold text-xs">Dawnblade Scout</span>
+                <span id="dp-detail-meta" class="font-mono text-amber-300">LEVEL 0 · ATTACK · ⚔1400 / 🛡300</span>
+              </div>
+              <div id="dp-detail-hand" class="hidden text-[var(--foreground)]"></div>
+              <div id="dp-detail-day" class="text-[var(--muted-foreground)] leading-snug"></div>
+              <div id="dp-detail-night" class="text-[var(--muted-foreground)] leading-snug"></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2895,7 +2975,12 @@
     let scene, camera, renderer, raycaster, mouseNDC;
     let boardGroup, cardsGroup, fxGroup, celestialGroup;
     let ambientLight, dirLight, pointLight;
-    let sunMesh, moonRingMesh, starFieldPoints;
+    let sunMesh, sunCoronaMesh, moonRingMesh, moonRingMesh2, moonRingMesh3;
+    let starFieldPoints, goldStarPoints, nebulaStarPoints, nebulaBackdropMesh;
+    let nebulaDayTex, nebulaNightTex, arenaOrbitRingMesh;
+    let ringedPlanetGroup, icePlanetGroup, orbitingMoonMesh;
+    let floatingAsteroids = [];
+    let spaceComets = [];
     const activeAnimations = [];
     const textureCache = new Map();
     const artImageCache = new Map();
@@ -3012,60 +3097,306 @@
       createSlotPedestal(6.7, AI_Z + 1.55, 0x7209b7, { type: 'UW_ZONE', owner: 'AI' });
     }
 
+    function createNebulaSkyTexture(mode) {
+      const cvs = document.createElement('canvas');
+      cvs.width = 512;
+      cvs.height = 256;
+      const ctx = cvs.getContext('2d');
+
+      const bg = ctx.createLinearGradient(0, 0, 512, 256);
+      if (mode === 'DAY') {
+        bg.addColorStop(0, '#070a1c');
+        bg.addColorStop(0.5, '#191330');
+        bg.addColorStop(1, '#090b18');
+      } else {
+        bg.addColorStop(0, '#02040d');
+        bg.addColorStop(0.5, '#09122d');
+        bg.addColorStop(1, '#040614');
+      }
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Diagonal Milky Way / Nebula clouds
+      const clouds = mode === 'DAY'
+        ? [
+            [115, 92, 120, 'rgba(245, 158, 11, 0.32)'],
+            [260, 125, 155, 'rgba(236, 72, 153, 0.22)'],
+            [390, 95, 130, 'rgba(56, 189, 248, 0.25)'],
+            [256, 128, 95, 'rgba(253, 224, 71, 0.26)'],
+            [85, 185, 110, 'rgba(139, 92, 246, 0.22)']
+          ]
+        : [
+            [110, 95, 130, 'rgba(56, 189, 248, 0.34)'],
+            [260, 120, 160, 'rgba(124, 58, 237, 0.30)'],
+            [395, 100, 135, 'rgba(16, 185, 129, 0.24)'],
+            [256, 132, 95, 'rgba(96, 165, 250, 0.28)'],
+            [420, 185, 110, 'rgba(192, 132, 252, 0.24)']
+          ];
+      for (const [cx, cy, r, col] of clouds) {
+        const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+        g.addColorStop(0, col);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 512, 256);
+      }
+
+      // Distant spiral galaxy band & micro-stars
+      ctx.save();
+      ctx.translate(256, 128);
+      ctx.rotate(-0.24);
+      const band = ctx.createLinearGradient(-260, 0, 260, 0);
+      band.addColorStop(0, 'rgba(255,255,255,0)');
+      band.addColorStop(0.5, mode === 'DAY' ? 'rgba(253,224,71,0.16)' : 'rgba(147,197,253,0.18)');
+      band.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = band;
+      ctx.fillRect(-260, -24, 520, 48);
+      ctx.restore();
+
+      for (let i = 0; i < 240; i++) {
+        const sx = (Math.sin(i * 127.1) * 0.5 + 0.5) * 512;
+        const sy = (Math.sin(i * 311.7) * 0.5 + 0.5) * 256;
+        const sr = (i % 7 === 0) ? 1.8 : 0.9;
+        ctx.fillStyle = i % 5 === 0 ? '#fde68a' : (i % 3 === 0 ? '#bae6fd' : '#ffffff');
+        ctx.globalAlpha = 0.45 + (i % 6) * 0.09;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      return new THREE.CanvasTexture(cvs);
+    }
+
+    function createPlanetTexture(c1, c2, c3, bandColor) {
+      const cvs = document.createElement('canvas');
+      cvs.width = 256;
+      cvs.height = 128;
+      const ctx = cvs.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 128);
+      g.addColorStop(0, c1);
+      g.addColorStop(0.45, c2);
+      g.addColorStop(1, c3);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = bandColor;
+      for (let y = 14; y < 118; y += 18) {
+        ctx.globalAlpha = 0.22 + ((y % 36) / 140);
+        ctx.fillRect(0, y, 256, 7);
+      }
+      ctx.globalAlpha = 1;
+      return new THREE.CanvasTexture(cvs);
+    }
+
     function build3DCelestialBodies() {
-      // 3D Celestial Sun / Eclipse Orb floating above far horizon
-      const orbGeom = new THREE.SphereGeometry(1.15, 22, 16);
-      const orbMat = new THREE.MeshBasicMaterial({ color: 0xffbe3d });
-      sunMesh = new THREE.Mesh(orbGeom, orbMat);
-      sunMesh.position.set(0, 4.1, -6.4);
+      floatingAsteroids = [];
+      spaceComets = [];
+
+      // 1. Deep-Space Cosmic Nebula Backdrop Plane (far plane behind planets & stars)
+      nebulaDayTex = createNebulaSkyTexture('DAY');
+      nebulaNightTex = createNebulaSkyTexture('NIGHT');
+      nebulaBackdropMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(96, 48),
+        new THREE.MeshBasicMaterial({ map: nebulaDayTex, transparent: false })
+      );
+      nebulaBackdropMesh.position.set(0, 7.2, -34);
+      celestialGroup.add(nebulaBackdropMesh);
+
+      // 2. Central Supernova / Eclipse Star Core + Corona + Triple Orbital Astrolabe Rings
+      sunMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1.35, 24, 18),
+        new THREE.MeshBasicMaterial({ color: 0xffbe3d })
+      );
+      sunMesh.position.set(0, 4.7, -8.8);
       celestialGroup.add(sunMesh);
 
-      // Orbital Astrolabe Ring around the Sun/Moon
-      const ringGeom = new THREE.RingGeometry(1.45, 1.72, 36);
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0xffdf7a, transparent: true, opacity: 0.7 });
-      moonRingMesh = new THREE.Mesh(ringGeom, ringMat);
-      moonRingMesh.position.set(0, 4.1, -6.4);
-      moonRingMesh.rotation.x = 0.55;
+      sunCoronaMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1.82, 20, 16),
+        new THREE.MeshBasicMaterial({ color: 0xffd56b, transparent: true, opacity: 0.22 })
+      );
+      sunCoronaMesh.position.set(0, 4.7, -8.8);
+      celestialGroup.add(sunCoronaMesh);
+
+      moonRingMesh = new THREE.Mesh(
+        new THREE.RingGeometry(1.95, 2.22, 40),
+        new THREE.MeshBasicMaterial({ color: 0xffdf7a, transparent: true, opacity: 0.72 })
+      );
+      moonRingMesh.position.set(0, 4.7, -8.8);
+      moonRingMesh.rotation.x = 0.62;
       celestialGroup.add(moonRingMesh);
 
-      // 3D Starfield Particle Cloud
-      const starCount = 220;
-      const positions = new Float32Array(starCount * 3);
-      for (let i = 0; i < starCount; i++) {
-        positions[i * 3] = (Math.random() - 0.5) * 42;
-        positions[i * 3 + 1] = Math.random() * 14 - 1;
-        positions[i * 3 + 2] = -7 - Math.random() * 18;
+      moonRingMesh2 = new THREE.Mesh(
+        new THREE.RingGeometry(2.55, 2.72, 44),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 })
+      );
+      moonRingMesh2.position.set(0, 4.7, -8.8);
+      moonRingMesh2.rotation.x = -0.78;
+      moonRingMesh2.rotation.y = 0.4;
+      celestialGroup.add(moonRingMesh2);
+
+      moonRingMesh3 = new THREE.Mesh(
+        new THREE.RingGeometry(3.25, 3.36, 48),
+        new THREE.MeshBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.34 })
+      );
+      moonRingMesh3.position.set(0, 4.7, -8.8);
+      moonRingMesh3.rotation.x = 1.1;
+      moonRingMesh3.rotation.y = -0.35;
+      celestialGroup.add(moonRingMesh3);
+
+      // 3. Ringed Gas Giant Planet (Upper-Left Space)
+      ringedPlanetGroup = new THREE.Group();
+      ringedPlanetGroup.position.set(-12.2, 6.8, -16.5);
+      const gasTex = createPlanetTexture('#7c2d12', '#d97706', '#3b0764', '#fef08a');
+      const gasSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(2.05, 22, 16),
+        new THREE.MeshStandardMaterial({ map: gasTex, color: 0xffffff })
+      );
+      ringedPlanetGroup.add(gasSphere);
+      const saturnRing1 = new THREE.Mesh(
+        new THREE.RingGeometry(2.55, 3.45, 36),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.55 })
+      );
+      saturnRing1.rotation.x = Math.PI / 2 - 0.32;
+      saturnRing1.rotation.y = 0.25;
+      ringedPlanetGroup.add(saturnRing1);
+      const saturnRing2 = new THREE.Mesh(
+        new THREE.RingGeometry(3.6, 3.9, 36),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.34 })
+      );
+      saturnRing2.rotation.x = Math.PI / 2 - 0.32;
+      saturnRing2.rotation.y = 0.25;
+      ringedPlanetGroup.add(saturnRing2);
+      celestialGroup.add(ringedPlanetGroup);
+
+      // 4. Astral Ice Planet + Orbiting Lunar Moonlet (Upper-Right Space)
+      icePlanetGroup = new THREE.Group();
+      icePlanetGroup.position.set(12.8, 5.8, -15.2);
+      const iceTex = createPlanetTexture('#0c4a6e', '#0284c7', '#1e1b4b', '#a5f3fc');
+      const iceSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(1.55, 22, 16),
+        new THREE.MeshStandardMaterial({ map: iceTex, color: 0xffffff })
+      );
+      icePlanetGroup.add(iceSphere);
+      const iceHalo = new THREE.Mesh(
+        new THREE.RingGeometry(1.92, 2.1, 32),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.42 })
+      );
+      iceHalo.rotation.x = Math.PI / 2 + 0.42;
+      icePlanetGroup.add(iceHalo);
+      orbitingMoonMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+      );
+      orbitingMoonMesh.position.set(2.5, 0.3, 0);
+      icePlanetGroup.add(orbitingMoonMesh);
+      celestialGroup.add(icePlanetGroup);
+
+      // 5. Floating Orbital Halo Ring Underneath the Hovering 3D Battlefield Table
+      arenaOrbitRingMesh = new THREE.Mesh(
+        new THREE.RingGeometry(9.8, 10.35, 56),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 })
+      );
+      arenaOrbitRingMesh.rotation.x = -Math.PI / 2;
+      arenaOrbitRingMesh.position.set(0, -0.45, 0);
+      celestialGroup.add(arenaOrbitRingMesh);
+
+      // 6. Floating 3D Space Asteroids & Cosmic Crystal Monoliths around Arena Perimeter
+      const asteroidSpots = [
+        [-11.8, 1.2, -5.2, 0.55], [-13.4, -0.5, 1.8, 0.68], [-10.8, 2.4, 5.4, 0.42],
+        [11.8, 1.5, -5.8, 0.62], [13.2, -0.3, 2.1, 0.52], [10.6, 2.2, 5.8, 0.45],
+        [-7.5, 3.6, -11.5, 0.48], [7.8, 3.9, -11.8, 0.54], [-15.2, 3.4, -10.2, 0.65],
+        [15.4, 3.1, -9.8, 0.58], [-4.2, -1.6, -9.2, 0.38], [4.6, -1.5, -9.4, 0.42]
+      ];
+      asteroidSpots.forEach(([ax, ay, az, sc], idx) => {
+        const isCrystal = idx % 2 === 0;
+        const geom = isCrystal
+          ? new THREE.CylinderGeometry(0.05, sc * 0.65, sc * 2.1, 6)
+          : new THREE.BoxGeometry(sc, sc * 0.82, sc * 0.92);
+        const mat = new THREE.MeshStandardMaterial({
+          color: isCrystal ? (idx % 4 === 0 ? 0x38bdf8 : 0x34d399) : 0x475569
+        });
+        const rock = new THREE.Mesh(geom, mat);
+        rock.position.set(ax, ay, az);
+        rock.userData = { baseY: ay, speed: 0.0004 + (idx % 4) * 0.00025, phase: idx * 1.1 };
+        celestialGroup.add(rock);
+        floatingAsteroids.push(rock);
+      });
+
+      // 7. Three-Layer Deep-Space Starfield (White-Blue, Solar Gold, Cosmic Violet/Cyan)
+      const makeStarLayer = (count, spreadX, spreadY, zStart, zDepth, colorHex, size, opacity) => {
+        const positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          positions[i * 3] = (Math.random() - 0.5) * spreadX;
+          positions[i * 3 + 1] = Math.random() * spreadY - 4;
+          positions[i * 3 + 2] = zStart - Math.random() * zDepth;
+        }
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        const pts = new THREE.Points(geom, new THREE.PointsMaterial({ color: colorHex, size, transparent: true, opacity }));
+        celestialGroup.add(pts);
+        return pts;
+      };
+      starFieldPoints = makeStarLayer(420, 76, 30, -6, 25, 0xdbeafe, 2.3, 0.85);
+      goldStarPoints = makeStarLayer(180, 66, 26, -7, 23, 0xfde68a, 3.0, 0.72);
+      nebulaStarPoints = makeStarLayer(140, 60, 24, -8, 22, 0xc084fc, 3.5, 0.55);
+
+      // 8. Animated Deep-Space Shooting Comets
+      for (let i = 0; i < 3; i++) {
+        const cometGroup = new THREE.Group();
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.14, 8, 8),
+          new THREE.MeshBasicMaterial({ color: i === 0 ? 0xfef08a : 0x7dd3fc })
+        );
+        const tail = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.01, 0.11, 2.4, 6),
+          new THREE.MeshBasicMaterial({ color: i === 0 ? 0xf59e0b : 0x38bdf8, transparent: true, opacity: 0.55 })
+        );
+        tail.rotation.z = Math.PI / 2;
+        tail.position.set(-1.2, 0, 0);
+        cometGroup.add(head);
+        cometGroup.add(tail);
+        cometGroup.rotation.z = -0.25;
+        cometGroup.userData = {
+          speed: 0.008 + i * 0.003,
+          offset: i * 4200,
+          period: 12000 + i * 3500,
+          startY: 8.5 + i * 2.2,
+          z: -18 - i * 3.5
+        };
+        celestialGroup.add(cometGroup);
+        spaceComets.push(cometGroup);
       }
-      const starGeom = new THREE.BufferGeometry();
-      starGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      const starMat = new THREE.PointsMaterial({ color: 0xaaccff, size: 2.6, transparent: true, opacity: 0.75 });
-      starFieldPoints = new THREE.Points(starGeom, starMat);
-      celestialGroup.add(starFieldPoints);
     }
 
     function update3DCelestialCycle() {
       if (!scene) return;
       const cycle = getGlobalCycle();
       if (cycle === 'DAY') {
-        scene.background.setHex(0x11192e);
+        scene.background.setHex(0x0b1024);
         ambientLight.color.setHex(0xfff1d0);
-        ambientLight.intensity = 0.75;
+        ambientLight.intensity = 0.78;
         dirLight.color.setHex(0xffcf6e);
-        dirLight.intensity = 1.05;
+        dirLight.intensity = 1.08;
         pointLight.color.setHex(0xff9f38);
-        pointLight.intensity = 0.9;
-        sunMesh.material.color.setHex(0xffb733);
-        moonRingMesh.material.color.setHex(0xffe484);
-      } else {
-        scene.background.setHex(0x060913);
-        ambientLight.color.setHex(0x7c98d6);
-        ambientLight.intensity = 0.55;
-        dirLight.color.setHex(0x62b6ff);
-        dirLight.intensity = 0.85;
-        pointLight.color.setHex(0x38bdf8);
         pointLight.intensity = 0.95;
-        sunMesh.material.color.setHex(0x38bdf8);
-        moonRingMesh.material.color.setHex(0x93c5fd);
+        if (sunMesh) sunMesh.material.color.setHex(0xffb733);
+        if (sunCoronaMesh) sunCoronaMesh.material.color.setHex(0xfde047);
+        if (moonRingMesh) moonRingMesh.material.color.setHex(0xffe484);
+        if (moonRingMesh2) moonRingMesh2.material.color.setHex(0xf97316);
+        if (arenaOrbitRingMesh) arenaOrbitRingMesh.material.color.setHex(0xf59e0b);
+        if (nebulaBackdropMesh && nebulaDayTex) nebulaBackdropMesh.material.map = nebulaDayTex;
+      } else {
+        scene.background.setHex(0x040712);
+        ambientLight.color.setHex(0x7c98d6);
+        ambientLight.intensity = 0.58;
+        dirLight.color.setHex(0x62b6ff);
+        dirLight.intensity = 0.88;
+        pointLight.color.setHex(0x38bdf8);
+        pointLight.intensity = 0.98;
+        if (sunMesh) sunMesh.material.color.setHex(0x38bdf8);
+        if (sunCoronaMesh) sunCoronaMesh.material.color.setHex(0x818cf8);
+        if (moonRingMesh) moonRingMesh.material.color.setHex(0x93c5fd);
+        if (moonRingMesh2) moonRingMesh2.material.color.setHex(0x34d399);
+        if (arenaOrbitRingMesh) arenaOrbitRingMesh.material.color.setHex(0x38bdf8);
+        if (nebulaBackdropMesh && nebulaNightTex) nebulaBackdropMesh.material.map = nebulaNightTex;
       }
     }
 
@@ -3649,12 +3980,56 @@
 
     function animate3DLoop(now) {
       requestAnimationFrame(animate3DLoop);
+      if (sunCoronaMesh) {
+        const pulse = 1 + Math.sin(now * 0.0022) * 0.06;
+        sunCoronaMesh.scale.set(pulse, pulse, pulse);
+      }
       if (moonRingMesh) {
-        moonRingMesh.rotation.z = now * 0.0005;
+        moonRingMesh.rotation.z = now * 0.00045;
       }
-      if (starFieldPoints) {
-        starFieldPoints.rotation.y = now * 0.00005;
+      if (moonRingMesh2) {
+        moonRingMesh2.rotation.z = -now * 0.00032;
+        moonRingMesh2.rotation.y = 0.4 + Math.sin(now * 0.0003) * 0.25;
       }
+      if (moonRingMesh3) {
+        moonRingMesh3.rotation.z = now * 0.00022;
+      }
+      if (ringedPlanetGroup) {
+        ringedPlanetGroup.rotation.y = now * 0.00018;
+        ringedPlanetGroup.position.y = 6.8 + Math.sin(now * 0.0007) * 0.28;
+      }
+      if (icePlanetGroup) {
+        icePlanetGroup.rotation.y = -now * 0.00022;
+        icePlanetGroup.position.y = 5.8 + Math.cos(now * 0.0008) * 0.24;
+      }
+      if (orbitingMoonMesh) {
+        const a = now * 0.0011;
+        orbitingMoonMesh.position.set(Math.cos(a) * 2.45, Math.sin(a * 0.7) * 0.45, Math.sin(a) * 2.45);
+      }
+      if (arenaOrbitRingMesh) {
+        arenaOrbitRingMesh.rotation.z = now * 0.00018;
+      }
+      for (const rock of floatingAsteroids) {
+        const ud = rock.userData;
+        rock.rotation.x = now * ud.speed + ud.phase;
+        rock.rotation.y = now * ud.speed * 1.3 + ud.phase;
+        rock.position.y = ud.baseY + Math.sin(now * 0.0012 + ud.phase) * 0.32;
+      }
+      for (const comet of spaceComets) {
+        const ud = comet.userData;
+        const cycleT = ((now + ud.offset) % ud.period) / ud.period;
+        if (cycleT < 0.28) {
+          const p = cycleT / 0.28;
+          comet.visible = true;
+          comet.position.set(-28 + p * 56, ud.startY - p * 8.5, ud.z);
+        } else {
+          comet.visible = false;
+        }
+      }
+      if (starFieldPoints) starFieldPoints.rotation.y = now * 0.00004;
+      if (goldStarPoints) goldStarPoints.rotation.y = -now * 0.00006;
+      if (nebulaStarPoints) nebulaStarPoints.rotation.y = now * 0.00008;
+
       for (const aura of mythicAuraGroups) {
         aura.rotation.y = now * 0.0009;
         aura.position.y = 0.44 + Math.sin(now * 0.0025) * 0.09;
@@ -4259,6 +4634,154 @@
       modal.classList.remove('hidden');
     }
 
+    let deckPreviewFilter = 'ALL';
+    let deckPreviewSelectedCardId = null;
+
+    function renderDeckPreviewDetail(cardId) {
+      const c = CARD_CATALOG[cardId];
+      if (!c) return;
+      deckPreviewSelectedCardId = cardId;
+      const art = MYTHIC_PARTNER_ART[c.id] || '';
+      const imgEl = document.getElementById('dp-detail-img');
+      if (imgEl) {
+        if (art) { imgEl.src = art; imgEl.classList.remove('hidden'); }
+        else { imgEl.classList.add('hidden'); }
+      }
+      const lvlStr = c.level === 0 ? 'LEVEL 0' : `LV ${c.level} ${'★'.repeat(c.level)}`;
+      document.getElementById('dp-detail-name').textContent = c.name;
+      document.getElementById('dp-detail-meta').textContent = `${lvlStr} · ${c.type.toUpperCase()} · ⚔${c.atk} / 🛡${c.def}`;
+
+      const handEl = document.getElementById('dp-detail-hand');
+      if (c.handText) {
+        handEl.innerHTML = `<strong>⚡ Hand Trigger:</strong> ${c.handText}`;
+        handEl.classList.remove('hidden');
+      } else {
+        handEl.classList.add('hidden');
+      }
+      document.getElementById('dp-detail-day').innerHTML = `<strong>☀️ Day:</strong> ${c.dayText}`;
+      document.getElementById('dp-detail-night').innerHTML = `<strong>🌙 Night:</strong> ${c.nightText}`;
+    }
+
+    function renderDeckPreviewWindow() {
+      const tpl = STARTER_DECKS[G.selectedDeckKey];
+      if (!tpl) return;
+      const grid = document.getElementById('deck-preview-grid');
+      if (!grid) return;
+
+      // Aggregate counts, type stats, and level curve
+      const counts = new Map();
+      const types = { Attack: 0, Defense: 0, Support: 0 };
+      const lvls = { 0: 0, 1: 0, 2: 0, 3: 0 };
+      for (const id of tpl.cards) {
+        counts.set(id, (counts.get(id) || 0) + 1);
+        const c = CARD_CATALOG[id];
+        if (c) {
+          types[c.type]++;
+          lvls[c.level]++;
+        }
+      }
+
+      document.getElementById('deck-preview-title').textContent = `Deck Preview · ${tpl.name}`;
+      document.getElementById('deck-preview-curve').textContent =
+        `${tpl.cards.length} Cards · ${types.Attack}A/${types.Defense}D/${types.Support}S · LV0:${lvls[0]} LV1:${lvls[1]} LV2:${lvls[2]} LV3:${lvls[3]}`;
+
+      // Highlight active filter button
+      document.querySelectorAll('.deck-filter-btn').forEach(btn => {
+        const active = btn.dataset.filter === deckPreviewFilter;
+        btn.className = active
+          ? 'deck-filter-btn px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-bold cursor-pointer'
+          : 'deck-filter-btn px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] cursor-pointer';
+      });
+
+      const uniqueCards = [...counts.entries()]
+        .map(([id, qty]) => ({ card: CARD_CATALOG[id], qty }))
+        .filter(x => x.card && (deckPreviewFilter === 'ALL' || x.card.type === deckPreviewFilter))
+        .sort((a, b) => a.card.level - b.card.level || a.card.type.localeCompare(b.card.type) || a.card.name.localeCompare(b.card.name));
+
+      if (!deckPreviewSelectedCardId || !uniqueCards.some(x => x.card.id === deckPreviewSelectedCardId)) {
+        deckPreviewSelectedCardId = uniqueCards.length > 0 ? uniqueCards[0].card.id : null;
+      }
+
+      grid.innerHTML = '';
+      uniqueCards.forEach(({ card: c, qty }) => {
+        const art = MYTHIC_PARTNER_ART[c.id] || '';
+        const isSel = c.id === deckPreviewSelectedCardId;
+        const typeBorder = c.type === 'Attack' ? 'border-red-500/50' : (c.type === 'Defense' ? 'border-blue-500/50' : 'border-emerald-500/50');
+        const lvlLabel = c.level === 0 ? 'LEVEL 0' : `LV ${c.level} ${'★'.repeat(c.level)}`;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = `text-left rounded-md overflow-hidden border ${isSel ? 'border-2 border-[var(--primary)] bg-[var(--card)]' : typeBorder + ' bg-[var(--card)]/40 hover:bg-[var(--card)]'} flex items-stretch cursor-pointer transition-colors`;
+        item.innerHTML = `
+          ${art ? `<img src="${art}" alt="${c.name}" class="w-11 h-14 object-cover object-top shrink-0 bg-black border-r border-[var(--card-border)]" />` : ''}
+          <div class="p-1.5 min-w-0 flex-1 flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-1 font-mono text-[10px]">
+              <span class="font-bold text-amber-300 truncate">${lvlLabel}</span>
+              <span class="px-1 rounded bg-[var(--background)] border border-[var(--border)] font-bold shrink-0">×${qty}</span>
+            </div>
+            <div class="font-bold truncate text-[11px] leading-tight" title="${c.name}">${c.name}</div>
+            <div class="flex items-center justify-between font-mono text-[10px] text-[var(--muted-foreground)]">
+              <span>⚔${c.atk}/🛡${c.def}</span>
+              <span>${c.type.slice(0, 3).toUpperCase()}</span>
+            </div>
+          </div>
+        `;
+        item.addEventListener('click', () => {
+          renderDeckPreviewDetail(c.id);
+          renderDeckPreviewWindow();
+        });
+        grid.appendChild(item);
+      });
+
+      if (deckPreviewSelectedCardId) {
+        renderDeckPreviewDetail(deckPreviewSelectedCardId);
+      }
+    }
+
+    function runCosmicLoader(mode = 'STARTUP', onComplete = null) {
+      const overlay = document.getElementById('loader-screen');
+      const bar = document.getElementById('loader-progress-bar');
+      const pctEl = document.getElementById('loader-percent');
+      const statusEl = document.getElementById('loader-status-text');
+      const subEl = document.getElementById('loader-subtitle');
+      if (!overlay) {
+        if (onComplete) onComplete();
+        return;
+      }
+      overlay.classList.remove('loader-hidden');
+      const steps = mode === 'MATCH'
+        ? [
+            [25, 'Locking Chosen Deck & Mythic Partner...'],
+            [62, 'Aligning Day/Night Celestial Orbit...'],
+            [92, 'Warping to 3D Space Battlefield...'],
+            [100, 'Duel Commencing!']
+          ]
+        : [
+            [22, 'Igniting 3D Cosmic Nebula & Starfield...'],
+            [52, 'Forging 38 Illustrated Celestial Cards...'],
+            [80, 'Calibrating Day/Night Planetary Orbits...'],
+            [100, 'Celestial Arena Online!']
+          ];
+      if (subEl) {
+        subEl.textContent = mode === 'MATCH'
+          ? 'Entering 3D Deep-Space Duel Arena...'
+          : 'Celestial Tactical Trading Card Game · v1.1';
+      }
+      const stepDelay = mode === 'MATCH' ? 140 : 250;
+      steps.forEach(([pct, label], i) => {
+        setTimeout(() => {
+          if (bar) bar.style.width = `${pct}%`;
+          if (pctEl) pctEl.textContent = `${pct}%`;
+          if (statusEl) statusEl.textContent = label;
+          if (i === steps.length - 1) {
+            setTimeout(() => {
+              if (onComplete) onComplete();
+              overlay.classList.add('loader-hidden');
+            }, mode === 'MATCH' ? 160 : 240);
+          }
+        }, i * stepDelay);
+      });
+    }
+
     // =========================================================================
     // 8. EVENT BINDINGS & STARTUP
     // =========================================================================
@@ -4271,8 +4794,10 @@
         G.selectedDeckKey = 'A';
         G.selectedPartnerId = 'SN-31';
         partnerSelect.value = 'SN-31';
+        deckPreviewSelectedCardId = null;
         deckABtn.className = 'text-left p-3 rounded-lg border-2 border-[var(--primary)] bg-[var(--background)] cursor-pointer space-y-1';
         deckBBtn.className = 'text-left p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] cursor-pointer space-y-1';
+        renderDeckPreviewWindow();
         renderMythicPartnerGallery();
       });
 
@@ -4280,9 +4805,19 @@
         G.selectedDeckKey = 'B';
         G.selectedPartnerId = 'SN-32';
         partnerSelect.value = 'SN-32';
+        deckPreviewSelectedCardId = null;
         deckBBtn.className = 'text-left p-3 rounded-lg border-2 border-[var(--primary)] bg-[var(--background)] cursor-pointer space-y-1';
         deckABtn.className = 'text-left p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] cursor-pointer space-y-1';
+        renderDeckPreviewWindow();
         renderMythicPartnerGallery();
+      });
+
+      document.querySelectorAll('.deck-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          deckPreviewFilter = btn.dataset.filter || 'ALL';
+          deckPreviewSelectedCardId = null;
+          renderDeckPreviewWindow();
+        });
       });
 
       partnerSelect.addEventListener('change', (e) => {
@@ -4290,6 +4825,7 @@
         renderMythicPartnerGallery();
       });
 
+      renderDeckPreviewWindow();
       renderMythicPartnerGallery();
 
       document.getElementById('btn-flip-coin').addEventListener('click', () => {
@@ -4336,7 +4872,7 @@
 
       document.getElementById('btn-launch-match').addEventListener('click', () => {
         document.getElementById('modal-setup').classList.add('hidden');
-        initMatchFromSetup();
+        runCosmicLoader('MATCH', () => initMatchFromSetup());
       });
 
       document.getElementById('btn-next-phase').addEventListener('click', advancePhase);
@@ -4373,6 +4909,7 @@
       document.getElementById('btn-opp-uw').addEventListener('click', () => openUnderworldModal('AI'));
       document.getElementById('btn-catalog').addEventListener('click', openCodexModal);
       document.getElementById('btn-new-game').addEventListener('click', () => {
+        renderDeckPreviewWindow();
         document.getElementById('modal-setup').classList.remove('hidden');
       });
       document.getElementById('btn-close-modal').addEventListener('click', () => {
@@ -4391,7 +4928,9 @@
     window.addEventListener('DOMContentLoaded', () => {
       init3DScene();
       bindEvents();
-      initMatchFromSetup();
+      runCosmicLoader('STARTUP', () => {
+        initMatchFromSetup();
+      });
     });
   </script>
 </body>
